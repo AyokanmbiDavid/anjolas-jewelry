@@ -1,33 +1,63 @@
-import { useMemo, useState } from "react";
+
+import { useMemo, useState, useEffect } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Search, SlidersHorizontal, X } from "lucide-react";
-import products from "../../data/products";
+import { useProducts } from "../../context/ProductContext";
+import { useCollections } from "../../context/CollectionContext";
 import ProductCard from "../../components/products/ProductCard";
 
-const categories = ["All", "Necklaces", "Rings", "Bracelets", "Earrings"];
-
 export default function Shop() {
-  const [category, setCategory] = useState("All");
+  const { products } = useProducts();
+  const { collections } = useCollections();
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const selectedCategory = searchParams.get("category") || "All";
+
+  const [category, setCategory] = useState(selectedCategory);
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState("featured");
+
+  const categories = [
+    "All",
+    ...collections
+      .filter((collection) => collection.active !== false)
+      .map((collection) => collection.name)
+      .filter((name) => name.toLowerCase() !== "all"),
+  ];
+
+  useEffect(() => {
+    setCategory(selectedCategory);
+  }, [selectedCategory]);
+
+  const handleCategoryChange = (newCategory) => {
+    setCategory(newCategory);
+
+    if (newCategory === "All") {
+      setSearchParams({});
+    } else {
+      setSearchParams({ category: newCategory });
+    }
+  };
 
   const filteredProducts = useMemo(() => {
     let result = products.filter((product) => {
       const matchesCategory =
-        category === "All" || product.category === category;
+        category === "All" ||
+        String(product.category || "").toLowerCase() === category.toLowerCase();
 
       const matchesSearch =
-        product.name.toLowerCase().includes(search.toLowerCase()) ||
-        product.category.toLowerCase().includes(search.toLowerCase());
+        String(product.name || "").toLowerCase().includes(search.toLowerCase()) ||
+        String(product.category || "").toLowerCase().includes(search.toLowerCase());
 
       return matchesCategory && matchesSearch;
     });
 
     if (sort === "low") {
-      result = [...result].sort((a, b) => a.price - b.price);
+      result = [...result].sort((a, b) => Number(a.price) - Number(b.price));
     }
 
     if (sort === "high") {
-      result = [...result].sort((a, b) => b.price - a.price);
+      result = [...result].sort((a, b) => Number(b.price) - Number(a.price));
     }
 
     if (sort === "name") {
@@ -35,7 +65,7 @@ export default function Shop() {
     }
 
     return result;
-  }, [category, search, sort]);
+  }, [products, category, search, sort]);
 
   return (
     <main className="min-h-screen bg-luxury-bg text-luxury-cream">
@@ -59,8 +89,7 @@ export default function Shop() {
           </h1>
 
           <p className="mt-5 max-w-sm text-sm leading-7 text-luxury-cream/70">
-            Discover beautiful pieces selected to make every
-            moment a little more special.
+            Discover beautiful pieces selected to make every moment a little more special.
           </p>
         </div>
       </section>
@@ -73,11 +102,15 @@ export default function Shop() {
           </span>
 
           <h2 className="mt-3 font-display text-4xl sm:text-5xl">
-            Shop <em className="text-luxury-gold">all pieces</em>
+            Shop <em className="text-luxury-gold">
+              {category === "All" ? "all pieces" : category}
+            </em>
           </h2>
 
           <p className="mt-3 text-sm text-luxury-muted">
-            Explore our collection of timeless accessories.
+            {category === "All"
+              ? "Explore our collection of timeless accessories."
+              : `Explore our beautiful ${category.toLowerCase()} collection.`}
           </p>
         </div>
 
@@ -128,7 +161,7 @@ export default function Shop() {
             <button
               key={item}
               type="button"
-              onClick={() => setCategory(item)}
+              onClick={() => handleCategoryChange(item)}
               className={`border px-5 py-3 text-[11px] transition ${
                 category === item
                   ? "border-luxury-gold bg-luxury-gold text-luxury-bg"
@@ -144,9 +177,7 @@ export default function Shop() {
         <div className="mb-7 flex justify-between gap-4 border-t border-luxury-border py-5 text-[10px] tracking-wider text-luxury-muted">
           <span>
             Showing{" "}
-            <strong className="text-luxury-gold">
-              {filteredProducts.length}
-            </strong>{" "}
+            <strong className="text-luxury-gold">{filteredProducts.length}</strong>{" "}
             pieces
           </span>
 
@@ -165,9 +196,7 @@ export default function Shop() {
           <div className="flex min-h-[280px] flex-col items-center justify-center text-center">
             <Search size={30} className="text-luxury-gold" />
 
-            <h3 className="mt-5 font-display text-2xl">
-              No pieces found
-            </h3>
+            <h3 className="mt-5 font-display text-2xl">No pieces found</h3>
 
             <p className="mt-2 text-sm text-luxury-muted">
               Try another search or choose a different category.
@@ -177,7 +206,7 @@ export default function Shop() {
               type="button"
               onClick={() => {
                 setSearch("");
-                setCategory("All");
+                handleCategoryChange("All");
               }}
               className="mt-6 border border-luxury-gold px-6 py-3 text-xs text-luxury-gold transition hover:bg-luxury-gold hover:text-luxury-bg"
             >

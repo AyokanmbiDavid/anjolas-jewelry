@@ -2,325 +2,523 @@ import { motion } from "framer-motion";
 import {
   ArrowRight,
   ArrowUpRight,
-  Heart,
   Instagram,
-  ShoppingBag,
   Sparkles,
+  Gem,
+  Truck,
+  ShieldCheck,
+  Heart,
 } from "lucide-react";
-import products from "../../data/products";
-
-const categories = [
-  {
-    name: "Necklaces",
-    image: products[0].image,
-  },
-  {
-    name: "Rings",
-    image: products[1].image,
-  },
-  {
-    name: "Bracelets",
-    image: products[2].image,
-  },
-  {
-    name: "Earrings",
-    image: products[3].image,
-  },
-];
+import { Link } from "react-router-dom";
+import { useProducts } from "../../context/ProductContext";
+import ProductCard from "../../components/products/ProductCard";
 
 const money = (price) =>
-  price.toLocaleString("en-NG", {
+  new Intl.NumberFormat("en-NG", {
     style: "currency",
     currency: "NGN",
     maximumFractionDigits: 0,
-  });
+  }).format(price);
+
+const categoryNames = ["Necklaces", "Rings", "Bracelets", "Earrings"];
+
+const reveal = {
+  hidden: { opacity: 0, y: 25 },
+  visible: { opacity: 1, y: 0 },
+};
 
 export default function Home() {
+  const { products } = useProducts();
+
+  const featuredProducts = products.slice(0, 4);
+
+  const categories = categoryNames
+    .map((name) => ({
+      name,
+      product: products.find((product) => product.category === name),
+    }))
+    .filter((category) => category.product);
+
+  const totalProducts = products.length;
+
   return (
     <main className="overflow-hidden bg-luxury-bg text-luxury-cream">
+
+      {/* INSTAGRAM ANNOUNCEMENT */}
+      <a
+        href="https://www.instagram.com/anjolas_jewelry/"
+        target="_blank"
+        rel="noopener noreferrer"
+        className="group flex items-center justify-center gap-3 border-b border-luxury-gold/30 bg-luxury-surface px-4 py-3 text-center text-[9px] font-semibold uppercase tracking-[2px] transition hover:bg-luxury-card sm:text-[10px]"
+      >
+        <Instagram size={15} className="text-luxury-gold" />
+        <span>Discover more of our world on Instagram</span>
+        <ArrowUpRight
+          size={14}
+          className="text-luxury-gold transition group-hover:-translate-y-1 group-hover:translate-x-1"
+        />
+      </a>
+
       {/* HERO */}
-      <section className="relative flex min-h-[620px] h-[85vh] max-h-[850px] items-center overflow-hidden px-7 py-16 sm:px-12 lg:px-20">
+      <section className="relative flex min-h-[650px] h-[85vh] max-h-[900px] items-center overflow-hidden px-6 py-20 sm:px-12 lg:px-20">
         <div
-          className="absolute inset-0 bg-cover bg-center"
+          className="absolute inset-0 scale-105 bg-cover bg-center"
           style={{
             backgroundImage: `
-              linear-gradient(90deg, rgba(10,10,9,.96), rgba(10,10,9,.72), rgba(10,10,9,.12)),
+              linear-gradient(90deg, rgba(10,10,9,.97) 0%, rgba(10,10,9,.78) 45%, rgba(10,10,9,.15) 100%),
               url('https://images.unsplash.com/photo-1617038220319-276d3cfab638?w=1800')
             `,
           }}
         />
 
-        <div className="relative z-10 max-w-2xl">
-          <motion.span
-            initial={{ opacity: 0, y: 15 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="flex items-center gap-2 text-[10px] font-semibold tracking-[3px] text-luxury-gold"
+        <div className="absolute inset-0 bg-gradient-to-t from-luxury-bg/70 via-transparent to-transparent" />
+
+        <div className="relative z-10 max-w-3xl">
+          <motion.div
+            initial="hidden"
+            animate="visible"
+            variants={reveal}
+            transition={{ duration: 0.7 }}
+            className="flex items-center gap-3 text-[10px] font-semibold tracking-[4px] text-luxury-gold"
           >
-            <Sparkles size={15} />
+            <span className="h-px w-8 bg-luxury-gold" />
             THE ART OF ELEGANCE
-          </motion.span>
+          </motion.div>
 
           <motion.h1
-            initial={{ opacity: 0, y: 25 }}
+            initial={{ opacity: 0, y: 35 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.15 }}
-            className="mt-7 font-display text-6xl font-normal leading-[1.1] tracking-tight sm:text-7xl lg:text-8xl"
+            transition={{ duration: 0.9, delay: 0.15 }}
+            className="mt-8 font-display text-6xl font-normal leading-[1.08] tracking-tight sm:text-7xl lg:text-[100px]"
           >
-            Beauty in
+            Elegance
             <br />
-            every <em className="text-luxury-gold">detail.</em>
+            in every
+            <br />
+            <em className="text-luxury-gold">detail.</em>
           </motion.h1>
 
           <motion.p
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.3 }}
-            className="mt-7 max-w-md text-sm leading-8 text-luxury-cream/70"
+            transition={{ duration: 0.8, delay: 0.35 }}
+            className="mt-7 max-w-md text-sm leading-8 text-luxury-cream/70 sm:text-base"
           >
-            Discover timeless pieces that make every moment
-            unforgettable. Elegance, made for you.
+            Discover jewellery that speaks without words.
+            Beautifully selected pieces to celebrate your
+            individuality and make every moment shine.
           </motion.p>
 
-          <motion.a
-            href="#featured"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: 0.45 }}
-            className="mt-9 inline-flex items-center gap-5 bg-luxury-gold px-6 py-4 text-xs font-semibold text-luxury-bg transition hover:-translate-y-1 hover:bg-luxury-goldLight"
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.8, delay: 0.5 }}
+            className="mt-9 flex flex-wrap items-center gap-4"
           >
-            Explore collection <ArrowUpRight size={17} />
-          </motion.a>
+            <Link
+              to="/shop"
+              className="group inline-flex items-center gap-5 border border-luxury-gold bg-luxury-gold px-7 py-5 text-[10px] font-bold tracking-[2px] text-luxury-bg transition hover:bg-transparent hover:text-luxury-gold"
+            >
+              SHOP THE COLLECTION
+              <ArrowUpRight
+                size={17}
+                className="transition group-hover:translate-x-1 group-hover:-translate-y-1"
+              />
+            </Link>
+
+            <a
+              href="#categories"
+              className="inline-flex items-center gap-3 border border-white/30 px-7 py-5 text-[10px] font-semibold tracking-[2px] text-white transition hover:border-luxury-gold hover:text-luxury-gold"
+            >
+              DISCOVER MORE
+            </a>
+          </motion.div>
         </div>
 
-        <div className="absolute bottom-8 left-7 right-7 z-10 flex justify-between text-[9px] tracking-[2px] text-luxury-cream/70 sm:left-12 sm:right-12 lg:left-20 lg:right-20">
-          <span>TIMELESS BEAUTY</span>
-          <span>01 / 04</span>
+        <div className="absolute bottom-9 left-6 right-6 z-10 flex items-center justify-between border-t border-white/20 pt-5 text-[9px] tracking-[2px] text-white/60 sm:left-12 sm:right-12 lg:left-20 lg:right-20">
+          <span>TIMELESS BEAUTY. EVERYDAY LUXURY.</span>
+          <span>ANJOLA'S JEWELRY</span>
         </div>
       </section>
 
-      {/* BRAND STRIP */}
-      <section className="flex flex-wrap items-center justify-around gap-4 border-y border-luxury-border px-5 py-6 text-center text-[9px] tracking-[2px] text-luxury-cream/70">
-        <span>TIMELESS DESIGN</span>
-        <span className="text-luxury-gold">✦</span>
-        <span>MADE TO BE REMEMBERED</span>
-        <span className="text-luxury-gold">✦</span>
-        <span>YOUR EVERYDAY LUXURY</span>
+      {/* BRAND PROMISE */}
+      <section className="grid grid-cols-2 border-b border-luxury-border bg-luxury-surface sm:grid-cols-4">
+        {[
+          { icon: Gem, title: "Curated Pieces", text: "Selected with care" },
+          { icon: Sparkles, title: "Timeless Style", text: "Beauty that lasts" },
+          { icon: ShieldCheck, title: "Personal Service", text: "We're here to help" },
+          { icon: Truck, title: "Delivery", text: "Arranged with you" },
+        ].map((item, index) => {
+          const Icon = item.icon;
+
+          return (
+            <div
+              key={item.title}
+              className={`flex flex-col items-center justify-center border-luxury-border px-4 py-8 text-center ${
+                index < 2 ? "border-b sm:border-b-0" : ""
+              } ${index % 2 === 0 ? "sm:border-l-0" : "sm:border-l"}`}
+            >
+              <Icon size={22} className="text-luxury-gold" strokeWidth={1.4} />
+
+              <h3 className="mt-4 font-display text-base sm:text-lg">
+                {item.title}
+              </h3>
+
+              <p className="mt-1 text-[10px] text-luxury-muted">
+                {item.text}
+              </p>
+            </div>
+          );
+        })}
       </section>
 
-      {/* FEATURED PRODUCTS */}
-      <section id="featured" className="px-6 py-20 sm:px-10 lg:px-16 lg:py-28">
-        <div className="mb-10 flex flex-wrap items-end justify-between gap-5">
+      {/* FEATURED COLLECTION */}
+      <section
+        id="featured"
+        className="px-5 py-20 sm:px-10 lg:px-16 lg:py-28"
+      >
+        <motion.div
+          initial="hidden"
+          whileInView="visible"
+          viewport={{ once: true }}
+          variants={reveal}
+          transition={{ duration: 0.7 }}
+          className="mb-12 flex flex-wrap items-end justify-between gap-5"
+        >
           <div>
-            <span className="text-[10px] font-semibold tracking-[3px] text-luxury-gold">
-              CURATED FOR YOU
+            <span className="flex items-center gap-3 text-[10px] font-semibold tracking-[3px] text-luxury-gold">
+              <span className="h-px w-7 bg-luxury-gold" />
+              THE SELECTION
             </span>
-            <h2 className="mt-3 font-display text-4xl sm:text-5xl">
-              Featured <em className="text-luxury-gold">pieces</em>
+
+            <h2 className="mt-4 font-display text-4xl sm:text-6xl">
+              Beautiful <em className="text-luxury-gold">finds.</em>
             </h2>
-            <p className="mt-3 text-sm text-luxury-muted">
-              Little details. Lasting impressions.
+
+            <p className="mt-4 text-sm text-luxury-muted">
+              Discover the pieces everyone will notice.
             </p>
           </div>
 
-          <a
-            href="/shop"
-            className="flex items-center gap-2 pb-2 text-xs text-luxury-gold transition hover:text-luxury-goldLight"
+          <Link
+            to="/shop"
+            className="group flex items-center gap-3 border-b border-luxury-gold pb-2 text-[10px] font-semibold tracking-[2px] text-luxury-gold transition hover:text-luxury-goldLight"
           >
-            Explore all <ArrowUpRight size={16} />
-          </a>
-        </div>
+            VIEW ALL PIECES
+            <ArrowUpRight
+              size={16}
+              className="transition group-hover:translate-x-1 group-hover:-translate-y-1"
+            />
+          </Link>
+        </motion.div>
 
-        <div className="grid grid-cols-2 gap-4 lg:grid-cols-3 lg:gap-6">
-          {products.slice(0, 3).map((product, index) => (
-            <motion.article
-              key={product.id}
-              initial={{ opacity: 0, y: 25 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-              transition={{ delay: index * 0.12 }}
-              className="group min-w-0"
+        {featuredProducts.length > 0 ? (
+          <div className="grid grid-cols-2 gap-x-4 gap-y-10 lg:grid-cols-4 lg:gap-x-6">
+            {featuredProducts.map((product, index) => (
+              <motion.div
+                key={product.id}
+                initial={{ opacity: 0, y: 30 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true }}
+                transition={{ duration: 0.6, delay: index * 0.1 }}
+              >
+                <ProductCard product={product} />
+              </motion.div>
+            ))}
+          </div>
+        ) : (
+          <div className="border border-luxury-border px-6 py-16 text-center">
+            <Gem size={30} className="mx-auto text-luxury-gold" />
+            <p className="mt-5 font-display text-2xl">
+              New pieces are coming soon.
+            </p>
+            <p className="mt-2 text-sm text-luxury-muted">
+              Please check back for our latest collection.
+            </p>
+          </div>
+        )}
+      </section>
+
+      {/* EDITORIAL PROMO */}
+      <section className="relative mx-5 overflow-hidden border border-luxury-border sm:mx-10 lg:mx-16">
+        <div className="grid min-h-[430px] md:grid-cols-2">
+          <div className="relative min-h-[300px] overflow-hidden">
+            <img
+              src="https://images.unsplash.com/photo-1617038220319-276d3cfab638?w=1000"
+              alt="Elegant jewellery detail"
+              loading="lazy"
+              className="absolute inset-0 h-full w-full object-cover transition duration-1000 hover:scale-105"
+            />
+
+            <div className="absolute inset-0 bg-black/10" />
+          </div>
+
+          <div className="flex flex-col justify-center bg-luxury-surface px-7 py-14 sm:px-12 lg:px-16">
+            <span className="text-[10px] font-semibold tracking-[3px] text-luxury-gold">
+              A TOUCH OF LUXURY
+            </span>
+
+            <h2 className="mt-5 font-display text-4xl leading-tight sm:text-5xl">
+              Your style.
+              <br />
+              Your story.
+              <br />
+              <em className="text-luxury-gold">Your shine.</em>
+            </h2>
+
+            <p className="mt-6 max-w-sm text-sm leading-8 text-luxury-muted">
+              The right accessory has a way of making you feel
+              extraordinary. Find the pieces that feel like you.
+            </p>
+
+            <Link
+              to="/shop"
+              className="group mt-8 inline-flex w-fit items-center gap-5 border border-luxury-gold px-7 py-4 text-[10px] font-semibold tracking-[2px] text-luxury-gold transition hover:bg-luxury-gold hover:text-luxury-bg"
             >
-              <div className="relative aspect-[4/5] overflow-hidden bg-luxury-card">
-                <img
-                  src={product.image}
-                  alt={product.name}
-                  loading="lazy"
-                  className="h-full w-full object-cover transition duration-700 group-hover:scale-105"
-                />
-
-                <button
-                  type="button"
-                  aria-label={`Wishlist ${product.name}`}
-                  title="Wishlist coming soon"
-                  className="absolute right-3 top-3 grid h-9 w-9 place-items-center rounded-full bg-luxury-cream text-luxury-bg transition hover:bg-luxury-gold"
-                >
-                  <Heart size={17} />
-                </button>
-
-                <a
-                  href="/shop"
-                  className="absolute bottom-3 left-3 right-3 flex items-center justify-center gap-2 bg-luxury-cream/95 px-3 py-3 text-[10px] font-semibold text-luxury-bg opacity-100 transition hover:bg-luxury-gold sm:translate-y-3 sm:opacity-0 sm:group-hover:translate-y-0 sm:group-hover:opacity-100"
-                >
-                  <ShoppingBag size={15} /> VIEW COLLECTION
-                </a>
-              </div>
-
-              <div className="pt-4">
-                <span className="text-[9px] tracking-[2px] text-luxury-gold">
-                  {product.category.toUpperCase()}
-                </span>
-                <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-                  <h3 className="font-display text-sm sm:text-base">
-                    {product.name}
-                  </h3>
-                  <strong className="whitespace-nowrap text-xs text-luxury-gold">
-                    {money(product.price)}
-                  </strong>
-                </div>
-              </div>
-            </motion.article>
-          ))}
+              FIND YOUR STYLE
+              <ArrowRight
+                size={17}
+                className="transition group-hover:translate-x-1"
+              />
+            </Link>
+          </div>
         </div>
       </section>
 
-      {/* CATEGORIES */}
-      <section id="categories" className="bg-luxury-surface px-6 py-20 sm:px-10 lg:px-16 lg:py-28">
-        <div className="mb-10">
+      {/* SHOP BY CATEGORY */}
+      <section
+        id="categories"
+        className="bg-luxury-surface px-5 py-20 sm:px-10 lg:px-16 lg:py-28"
+      >
+        <div className="mb-12 text-center">
           <span className="text-[10px] font-semibold tracking-[3px] text-luxury-gold">
             FIND YOUR SIGNATURE
           </span>
-          <h2 className="mt-3 font-display text-4xl sm:text-5xl">
-            Shop by <em className="text-luxury-gold">category</em>
+
+          <h2 className="mt-4 font-display text-4xl sm:text-6xl">
+            Explore by <em className="text-luxury-gold">category.</em>
           </h2>
-          <p className="mt-3 text-sm text-luxury-muted">
-            Pieces for every side of you.
+
+          <p className="mx-auto mt-4 max-w-md text-sm leading-7 text-luxury-muted">
+            From delicate details to statement pieces,
+            discover something that feels uniquely yours.
           </p>
         </div>
 
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-5">
-          {categories.map((category, index) => (
-            <motion.a
-              href="/shop"
-              key={category.name}
-              initial={{ opacity: 0, y: 20 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-              transition={{ delay: index * 0.1 }}
-              className="group relative aspect-[3/4] overflow-hidden bg-luxury-card"
-            >
-              <img
-                src={category.image}
-                alt={category.name}
-                loading="lazy"
-                className="h-full w-full object-cover transition duration-700 group-hover:scale-105"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-transparent to-transparent" />
-              <div className="absolute bottom-5 left-4 right-4 flex items-center justify-between">
-                <h3 className="font-display text-lg sm:text-xl">
-                  {category.name}
-                </h3>
-                <ArrowUpRight className="text-luxury-gold" size={20} />
-              </div>
-            </motion.a>
-          ))}
-        </div>
+        {categories.length > 0 ? (
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-5">
+            {categories.map((category, index) => (
+              <motion.div
+                key={category.name}
+                initial={{ opacity: 0, y: 25 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true }}
+                transition={{ duration: 0.6, delay: index * 0.1 }}
+              >
+                <Link
+                  to="/shop"
+                  className="group relative block aspect-[3/4] overflow-hidden bg-luxury-card"
+                >
+                  <img
+                    src={category.product.image}
+                    alt={category.name}
+                    loading="lazy"
+                    className="h-full w-full object-cover transition duration-700 group-hover:scale-110"
+                  />
+
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/10 to-transparent transition group-hover:from-black/70" />
+
+                  <div className="absolute bottom-0 left-0 right-0 p-4 sm:p-6">
+                    <p className="text-[9px] tracking-[2px] text-luxury-gold">
+                      EXPLORE COLLECTION
+                    </p>
+
+                    <div className="mt-2 flex items-center justify-between gap-2">
+                      <h3 className="font-display text-xl sm:text-2xl">
+                        {category.name}
+                      </h3>
+
+                      <span className="grid h-9 w-9 shrink-0 place-items-center border border-luxury-gold text-luxury-gold transition group-hover:bg-luxury-gold group-hover:text-luxury-bg">
+                        <ArrowUpRight size={17} />
+                      </span>
+                    </div>
+                  </div>
+                </Link>
+              </motion.div>
+            ))}
+          </div>
+        ) : (
+          <p className="py-12 text-center text-sm text-luxury-muted">
+            Our categories will appear here as products are added.
+          </p>
+        )}
       </section>
 
       {/* BRAND STORY */}
-      <section className="grid bg-luxury-bg md:grid-cols-2">
-        <div className="min-h-[330px] overflow-hidden md:min-h-[520px]">
+      <section className="grid md:grid-cols-2">
+        <div className="relative min-h-[350px] overflow-hidden md:min-h-[600px]">
           <img
-            src="https://images.unsplash.com/photo-1617038220319-276d3cfab638?w=1000"
-            alt="Elegant jewelry collection"
-            className="h-full w-full object-cover"
+            src="https://images.unsplash.com/photo-1617038220319-276d3cfab638?w=1100"
+            alt="An elegant jewellery collection"
+            loading="lazy"
+            className="absolute inset-0 h-full w-full object-cover"
           />
+
+          <div className="absolute inset-0 bg-black/10" />
+
+          <div className="absolute bottom-7 left-7 border-l border-luxury-gold pl-4">
+            <p className="text-[9px] tracking-[3px] text-white">
+              ANJOLA'S JEWELRY
+            </p>
+            <p className="mt-1 font-display text-xl italic text-white">
+              Elegance in every detail.
+            </p>
+          </div>
         </div>
 
-        <div className="flex flex-col items-start justify-center px-8 py-16 sm:px-12 lg:px-16">
-          <span className="text-[10px] font-semibold tracking-[3px] text-luxury-gold">
-            THE ANJOLA'S TOUCH
+        <div className="flex flex-col items-start justify-center bg-luxury-bg px-7 py-20 sm:px-12 lg:px-20">
+          <span className="flex items-center gap-3 text-[10px] font-semibold tracking-[3px] text-luxury-gold">
+            <span className="h-px w-7 bg-luxury-gold" />
+            THE ANJOLA'S EXPERIENCE
           </span>
 
-          <h2 className="mt-5 font-display text-4xl leading-tight sm:text-5xl">
+          <h2 className="mt-6 font-display text-4xl leading-tight sm:text-6xl">
             More than
             <br />
-            jewellery. <em className="text-luxury-gold">A feeling.</em>
+            jewellery.
+            <br />
+            <em className="text-luxury-gold">A feeling.</em>
           </h2>
 
-          <p className="mt-6 max-w-md text-sm leading-8 text-luxury-muted">
-            We believe the right piece does more than complete an outfit.
-            It tells your story, celebrates your individuality and makes
-            ordinary moments feel extraordinary.
+          <p className="mt-7 max-w-md text-sm leading-8 text-luxury-muted">
+            We believe the right piece does more than complete
+            an outfit. It expresses your personality, celebrates
+            your individuality and makes ordinary moments feel
+            extraordinary.
           </p>
 
-          <a
-            href="/about"
-            className="mt-8 inline-flex items-center gap-4 bg-luxury-gold px-6 py-4 text-xs font-semibold text-luxury-bg transition hover:-translate-y-1 hover:bg-luxury-goldLight"
+          <div className="mt-8 flex items-center gap-4 border-t border-luxury-border pt-6">
+            <Heart size={22} className="text-luxury-gold" strokeWidth={1.3} />
+
+            <p className="text-xs leading-6 text-luxury-muted">
+              Chosen with care. Worn with confidence.
+            </p>
+          </div>
+
+          <Link
+            to="/shop"
+            className="group mt-9 inline-flex items-center gap-5 bg-luxury-gold px-7 py-5 text-[10px] font-bold tracking-[2px] text-luxury-bg transition hover:bg-luxury-goldLight"
           >
-            Discover our story <ArrowRight size={17} />
-          </a>
+            EXPLORE ANJOLA'S
+            <ArrowRight
+              size={17}
+              className="transition group-hover:translate-x-1"
+            />
+          </Link>
         </div>
       </section>
 
-      {/* NEWSLETTER */}
-      <section className="border-y border-luxury-border bg-luxury-surface px-6 py-20 text-center sm:py-24">
-        <span className="text-[10px] font-semibold tracking-[3px] text-luxury-gold">
-          A LITTLE LUXURY IN YOUR INBOX
-        </span>
+      {/* FINAL CALL TO ACTION */}
+      <section className="relative overflow-hidden border-y border-luxury-border px-6 py-24 text-center sm:py-32">
+        <div
+          className="absolute inset-0 bg-cover bg-center opacity-20"
+          style={{
+            backgroundImage:
+              "url('https://images.unsplash.com/photo-1617038220319-276d3cfab638?w=1400')",
+          }}
+        />
 
-        <h2 className="mt-4 font-display text-4xl sm:text-5xl">
-          Stay in the <em className="text-luxury-gold">know.</em>
-        </h2>
+        <div className="absolute inset-0 bg-luxury-bg/80" />
 
-        <p className="mt-4 text-sm text-luxury-muted">
-          Be the first to discover new arrivals and special collections.
-        </p>
-
-        <form
-          onSubmit={(event) => event.preventDefault()}
-          className="mx-auto mt-9 flex max-w-md border-b border-luxury-gold"
-        >
-          <input
-            type="email"
-            required
-            placeholder="Your email address"
-            className="min-w-0 flex-1 bg-transparent px-2 py-4 text-sm text-luxury-cream outline-none placeholder:text-luxury-muted"
+        <div className="relative z-10 mx-auto max-w-2xl">
+          <Sparkles
+            size={25}
+            className="mx-auto text-luxury-gold"
+            strokeWidth={1.3}
           />
-          <button
-            type="submit"
-            aria-label="Subscribe"
-            className="px-4 text-luxury-gold transition hover:text-luxury-goldLight"
+
+          <p className="mt-6 text-[10px] font-semibold tracking-[4px] text-luxury-gold">
+            YOUR NEXT FAVOURITE PIECE AWAITS
+          </p>
+
+          <h2 className="mt-5 font-display text-4xl leading-tight sm:text-6xl">
+            A little shine
+            <br />
+            goes a <em className="text-luxury-gold">long way.</em>
+          </h2>
+
+          <p className="mt-5 text-sm leading-7 text-luxury-muted">
+            Explore {totalProducts} beautiful {totalProducts === 1 ? "piece" : "pieces"} in our collection
+            and find something made for your moments.
+          </p>
+
+          <Link
+            to="/shop"
+            className="group mt-9 inline-flex items-center gap-5 border border-luxury-gold bg-luxury-gold px-8 py-5 text-[10px] font-bold tracking-[2px] text-luxury-bg transition hover:bg-transparent hover:text-luxury-gold"
           >
-            <ArrowRight size={20} />
-          </button>
-        </form>
+            SHOP NOW
+            <ArrowUpRight
+              size={18}
+              className="transition group-hover:translate-x-1 group-hover:-translate-y-1"
+            />
+          </Link>
+        </div>
       </section>
 
       {/* FOOTER */}
-      <footer className="flex flex-wrap items-center justify-between gap-6 px-7 py-12 sm:px-12 lg:px-16">
-        <div>
-          <h2 className="font-display text-xl tracking-[2px] text-luxury-gold">
-            ANJOLA'S
-          </h2>
-          <span className="mt-1 block text-[9px] tracking-[4px]">
-            J E W E L R Y
-          </span>
-          <p className="mt-3 text-xs text-luxury-muted">
-            Elegance in every detail.
-          </p>
+      <footer className="bg-luxury-bg px-6 py-12 sm:px-12 lg:px-16">
+        <div className="flex flex-col justify-between gap-10 border-b border-luxury-border pb-10 sm:flex-row sm:items-center">
+          <div>
+            <Link to="/" className="inline-block">
+              <h2 className="font-display text-3xl tracking-[3px] text-luxury-gold">
+                ANJOLA'S
+              </h2>
+
+              <span className="mt-1 block text-[9px] tracking-[6px] text-luxury-cream">
+                J E W E L R Y
+              </span>
+            </Link>
+
+            <p className="mt-4 text-xs text-luxury-muted">
+              Elegance in every detail.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap gap-x-7 gap-y-4 text-xs text-luxury-muted">
+            <Link to="/shop" className="transition hover:text-luxury-gold">
+              Shop
+            </Link>
+
+            <Link to="/collections" className="transition hover:text-luxury-gold">
+              Collections
+            </Link>
+
+            <Link to="/wishlist" className="transition hover:text-luxury-gold">
+              Wishlist
+            </Link>
+
+            <Link to="/account" className="transition hover:text-luxury-gold">
+              My Account
+            </Link>
+
+            <a
+              href="https://www.instagram.com/anjolas_jewelry/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="transition hover:text-luxury-gold"
+            >
+              Instagram
+            </a>
+          </div>
         </div>
 
-        <a
-          href="#footer"
-          aria-label="Instagram"
-          className="text-luxury-gold transition hover:text-luxury-goldLight"
-        >
-          <Instagram size={20} />
-        </a>
+        <div className="flex flex-col justify-between gap-3 pt-7 text-[10px] text-luxury-muted sm:flex-row">
+          <p>
+            © {new Date().getFullYear()} Anjola's Jewelry. All rights reserved.
+          </p>
 
-        <p id="footer" className="w-full border-t border-luxury-border pt-6 text-[10px] text-luxury-muted">
-          © {new Date().getFullYear()} Anjola's Jewelry. All rights reserved.
-        </p>
+          <p>Made with elegance.</p>
+        </div>
       </footer>
     </main>
   );

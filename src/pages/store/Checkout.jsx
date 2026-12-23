@@ -1,7 +1,13 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, ArrowRight, MessageCircle, ShieldCheck } from "lucide-react";
-import products from "../../data/products";
+import {
+  ArrowLeft,
+  ArrowRight,
+  MessageCircle,
+  ShieldCheck,
+  Tag,
+} from "lucide-react";
+import { useProducts } from "../../context/ProductContext";
 import { STORE_SETTINGS } from "../../config/store";
 
 const money = (amount) =>
@@ -11,8 +17,23 @@ const money = (amount) =>
     maximumFractionDigits: 0,
   }).format(amount);
 
+const getSavings = (product) => {
+  const originalPrice = Number(product.compareAtPrice);
+  const currentPrice = Number(product.price);
+
+  return originalPrice > currentPrice ? originalPrice - currentPrice : 0;
+};
+
 export default function Checkout() {
-  const cart = JSON.parse(localStorage.getItem("anjola-cart") || "[]");
+  const { products } = useProducts();
+
+  const cart = (() => {
+    try {
+      return JSON.parse(localStorage.getItem("anjola-cart") || "[]");
+    } catch {
+      return [];
+    }
+  })();
 
   const items = cart
     .map((item) => {
@@ -25,6 +46,13 @@ export default function Checkout() {
     (total, item) => total + item.price * item.quantity,
     0
   );
+
+  const totalSavings = items.reduce(
+    (total, item) => total + getSavings(item) * item.quantity,
+    0
+  );
+
+  const originalSubtotal = subtotal + totalSavings;
 
   const [form, setForm] = useState({
     fullName: "",
@@ -68,16 +96,19 @@ Delivery Note: ${form.deliveryNote || "None"}
 
 *ORDER ITEMS*
 ${items
-  .map(
-    (item, index) =>
-      `${index + 1}. ${item.name}
+  .map((item, index) => {
+    const savings = getSavings(item);
+
+    return `${index + 1}. ${item.name}
 Quantity: ${item.quantity}
 Unit Price: ${money(item.price)}
-Item Total: ${money(item.price * item.quantity)}`
-  )
+${savings > 0 ? `Original Unit Price: ${money(item.compareAtPrice)}\nItem Savings: ${money(savings * item.quantity)}\n` : ""}Item Total: ${money(item.price * item.quantity)}`;
+  })
   .join("\n\n")}
 
-*SUBTOTAL: ${money(subtotal)}*
+Original Subtotal: ${money(originalSubtotal)}
+Total Savings: ${money(totalSavings)}
+*SUBTOTAL AFTER SAVINGS: ${money(subtotal)}*
 
 Delivery fee: To be agreed with seller.
 *TOTAL BEFORE DELIVERY: ${money(subtotal)}*
@@ -101,6 +132,7 @@ Thank you!
     return (
       <main className="min-h-screen bg-luxury-bg px-6 py-24 text-center text-luxury-cream">
         <h1 className="font-display text-3xl">Your bag is empty</h1>
+
         <Link
           to="/shop"
           className="mt-8 inline-block border border-luxury-gold bg-luxury-gold px-8 py-4 text-xs font-semibold tracking-widest text-luxury-bg"
@@ -126,9 +158,11 @@ Thank you!
           <p className="text-xs uppercase tracking-[0.3em] text-luxury-gold">
             Almost yours
           </p>
+
           <h1 className="mt-3 font-display text-4xl sm:text-5xl">
             Checkout
           </h1>
+
           <p className="mt-3 text-sm text-luxury-muted">
             Enter your details and send your order directly to us on WhatsApp.
           </p>
@@ -260,55 +294,103 @@ Thank you!
             </h2>
 
             <div className="mt-7 space-y-5">
-              {items.map((item) => (
-                <div
-                  key={item.id}
-                  className="flex gap-4 border-b border-luxury-border pb-5"
-                >
-                  <img
-                    src={item.image}
-                    alt={item.name}
-                    className="h-20 w-16 object-cover"
-                  />
+              {items.map((item) => {
+                const savings = getSavings(item);
 
-                  <div className="min-w-0 flex-1">
-                    <p className="font-display text-base">
-                      {item.name}
-                    </p>
-                    <p className="mt-1 text-xs text-luxury-muted">
-                      Quantity: {item.quantity}
-                    </p>
-                    <p className="mt-2 text-sm text-luxury-gold">
-                      {money(item.price * item.quantity)}
-                    </p>
+                return (
+                  <div
+                    key={item.id}
+                    className="flex gap-4 border-b border-luxury-border pb-5"
+                  >
+                    <img
+                      src={item.image}
+                      alt={item.name}
+                      className="h-20 w-16 object-cover"
+                    />
+
+                    <div className="min-w-0 flex-1">
+                      <p className="font-display text-base">
+                        {item.name}
+                      </p>
+
+                      <p className="mt-1 text-xs text-luxury-muted">
+                        Quantity: {item.quantity}
+                      </p>
+
+                      <div className="mt-2 flex flex-wrap items-center gap-2">
+                        <span className="text-sm text-luxury-gold">
+                          {money(item.price * item.quantity)}
+                        </span>
+
+                        {savings > 0 && (
+                          <span className="text-xs text-luxury-muted line-through">
+                            {money(item.compareAtPrice * item.quantity)}
+                          </span>
+                        )}
+                      </div>
+
+                      {savings > 0 && (
+                        <p className="mt-1 text-xs text-green-400">
+                          You save {money(savings * item.quantity)}
+                        </p>
+                      )}
+                    </div>
                   </div>
+                );
+              })}
+            </div>
+
+            <div className="mt-6 space-y-4">
+              <div className="flex justify-between text-sm">
+                <span className="text-luxury-muted">Original price</span>
+                <span>{money(originalSubtotal)}</span>
+              </div>
+
+              <div className="flex justify-between text-sm">
+                <span className="text-luxury-muted">Subtotal</span>
+                <span>{money(subtotal)}</span>
+              </div>
+
+              {totalSavings > 0 && (
+                <div className="flex justify-between gap-3 text-sm">
+                  <span className="flex items-center gap-2 text-green-400">
+                    <Tag size={15} />
+                    You saved
+                  </span>
+
+                  <span className="font-semibold text-green-400">
+                    -{money(totalSavings)}
+                  </span>
                 </div>
-              ))}
-            </div>
+              )}
 
-            <div className="mt-6 flex justify-between text-sm">
-              <span className="text-luxury-muted">Subtotal</span>
-              <span>{money(subtotal)}</span>
-            </div>
-
-            <div className="mt-4 flex justify-between text-sm">
-              <span className="text-luxury-muted">Delivery</span>
-              <span className="text-xs text-luxury-muted">
-                To be agreed
-              </span>
+              <div className="flex justify-between text-sm">
+                <span className="text-luxury-muted">Delivery</span>
+                <span className="text-xs text-luxury-muted">
+                  To be agreed
+                </span>
+              </div>
             </div>
 
             <div className="mt-6 flex justify-between border-t border-luxury-border pt-6">
               <span className="text-xs uppercase tracking-widest">
-                Subtotal
+                Total before delivery
               </span>
+
               <span className="font-display text-xl text-luxury-gold">
                 {money(subtotal)}
               </span>
             </div>
 
+            {totalSavings > 0 && (
+              <p className="mt-4 border border-green-400/30 bg-green-400/5 p-3 text-center text-xs text-green-400">
+                You're saving {money(totalSavings)} on this order!
+              </p>
+            )}
+
             <div className="mt-7 flex gap-3 border-t border-luxury-border pt-6">
               <ShieldCheck className="shrink-0 text-luxury-gold" size={21} />
+
               <p className="text-xs leading-6 text-luxury-muted">
                 Payment arrangements are made directly with Anjola's Jewelry.
               </p>
