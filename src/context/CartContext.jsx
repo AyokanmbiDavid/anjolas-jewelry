@@ -2,31 +2,55 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { CheckCircle, AlertCircle, X } from "lucide-react";
+import { useAuth } from "./AuthContext";
+import {
+  getCartItems,
+  addCartItem,
+  updateCartItem,
+  removeCartItem,
+  clearCartItems
+} from "../services/cartService";
 
 const CartContext = createContext(null);
-const CART_KEY = "anjola-cart";
 
 export function CartProvider({ children }) {
-  const [cart, setCart] = useState(() => {
-    try {
-      const savedCart = JSON.parse(localStorage.getItem(CART_KEY) || "[]");
-      return Array.isArray(savedCart) ? savedCart : [];
-    } catch (error) {
-      console.error("Could not load cart:", error);
-      return [];
-    }
-  });
-
+  const { user, loading: authLoading } = useAuth();
+  const [cart, setCart] = useState([]);
+  const [cartLoading, setCartLoading] = useState(true);
   const [toast, setToast] = useState(null);
 
+  const notify = (type, message) => setToast({ type, message });
+
   useEffect(() => {
-    try {
-      localStorage.setItem(CART_KEY, JSON.stringify(cart));
-    } catch (error) {
-      console.error("Could not save cart:", error);
-      setToast({ type: "error", message: "Could not save your cart." });
-    }
-  }, [cart]);
+    if (authLoading) return;
+
+    let mounted = true;
+
+    const loadCart = async () => {
+      setCartLoading(true);
+
+      if (!user) {
+        if (mounted) {
+          setCart([]);
+          setCartLoading(false);
+        }
+        return;
+      }
+
+      try {
+        const items = await getCartItems(user.id);
+        if (mounted) setCart(items);
+      } catch (error) {
+        console.error("Could not load cart:", error.message);
+        if (mounted) notify("error", "Could not load your shopping bag.");
+      } finally {
+        if (mounted) setCartLoading(false);
+      }
+    };
+
+    loadCart();
+    return () => { mounted = false; };
+  }, [user?.id, authLoading]);
 
   useEffect(() => {
     if (!toast) return;
@@ -34,97 +58,104 @@ export function CartProvider({ children }) {
     return () => clearTimeout(timer);
   }, [toast]);
 
-  const notify = (type, message) => setToast({ type, message });
+  const addToCart = async (product, quantity = 1) => {
+    if (!user) {
+      notify("error", "Please sign in to add items to your bag.");
+      return;
+    }
 
-  const addToCart = (product, quantity = 1) => {
     if (!product?.id) {
       notify("error", "This product could not be added.");
       return;
     }
 
     const stock = Number(product.stock) || 0;
-    const requestedQuantity = Math.max(1, Number(quantity) || 1);
+    const requested = Math.max(1, Number(quantity) || 1);
 
     if (stock < 1) {
       notify("error", "This product is currently out of stock.");
       return;
     }
 
-    setCart((current) => {
-      const existing = current.find((item) => item.productId === product.id);
-      const currentQuantity = existing?.quantity || 0;
-      const nextQuantity = Math.min(currentQuantity + requestedQuantity, stock);
-
-      if (nextQuantity <= currentQuantity) {
-        notify("error", "You have reached the available stock limit.");
-        return current;
-      }
-
-      if (existing) {
-        return current.map((item) =>
-          item.productId === product.id
-            ? { ...item, quantity: nextQuantity }
-            : item
-        );
-      }
-
-      return [...current, { productId: product.id, quantity: Math.min(requestedQuantity, stock) }];
-    });
-
-    notify("success", `${product.name} added to your bag.`);
+    try {
+      const nextQuantity = await addCartItem(user.id, product.id, requested, stock);
+      setCart((current) => {
+        const exists = current.some((item) => item.productId === product.id);
+        return exists
+          ? current.map((item) => item.productId === product.id ? { ...item, quantity: nextQuantity } : item)
+          : [...current, { productId: product.id, quantity: nextQuantity }];
+      });
+      notify("success", `${product.name} added to your bag.`);
+    } catch (error) {
+      notify("error", error.message || "Could not add this item.");
+    }
   };
 
-  const updateQuantity = (productId, quantity, stock) => {
+  const updateQuantity = async (productId, quantity, stock) => {
+    if (!user) return;
+
     const nextQuantity = Math.max(0, Number(quantity) || 0);
     const maxStock = Math.max(0, Number(stock) || 0);
 
     if (nextQuantity > maxStock) {
       notify("error", "You have reached the available stock limit.");
+      return;
     }
 
-    setCart((current) =>
-      current
-        .map((item) =>
-          item.productId === productId
-            ? { ...item, quantity: Math.min(nextQuantity, maxStock) }
-            : item
-        )
-        .filter((item) => item.quantity > 0)
-    );
+    try {
+      await updateCartItem(user.id, productId, nextQuantity, maxStock);
+      setCart((current) => nextQuantity === 0
+        ? current.filter((item) => item.productId !== productId)
+        : current.map((item) => item.productId === productId ? { ...item, quantity: nextQuantity } : item)
+      );
+    } catch (error) {
+      notify("error", error.message || "Could not update quantity.");
+    }
   };
 
-  const removeFromCart = (productId) => {
-    setCart((current) => current.filter((item) => item.productId !== productId));
-    notify("success", "Item removed from your bag.");
+  const removeFromCart = async (productId) => {
+    if (!user) return;
+
+    try {
+      await removeCartItem(user.id, productId);
+      setCart((current) => current.filter((item) => item.productId !== productId));
+      notify("success", "Item removed from your bag.");
+    } catch (error) {
+      notify("error", error.message || "Could not remove this item.");
+    }
   };
 
-  const clearCart = () => {
-    setCart([]);
-    notify("success", "Your bag has been cleared.");
+  const clearCart = async () => {
+    if (!user) return;
+
+    try {
+      await clearCartItems(user.id);
+      setCart([]);
+      notify("success", "Your bag has been cleared.");
+    } catch (error) {
+      notify("error", error.message || "Could not clear your bag.");
+    }
   };
 
   const cartCount = cart.reduce((total, item) => total + (Number(item.quantity) || 0), 0);
 
-  const cartSubtotal = (products = []) =>
-    cart.reduce((total, item) => {
-      const product = products.find((product) => product.id === item.productId);
-      return total + (product ? Number(product.price) * item.quantity : 0);
-    }, 0);
+  const cartSubtotal = (products = []) => cart.reduce((total, item) => {
+    const product = products.find((entry) => entry.id === item.productId);
+    return total + (product ? Number(product.price) * item.quantity : 0);
+  }, 0);
 
   return (
-    <CartContext.Provider
-      value={{
-        cart,
-        cartCount,
-        cartSubtotal,
-        addToCart,
-        updateQuantity,
-        removeFromCart,
-        clearCart,
-      }}
-    >
+    <CartContext.Provider value={{
+      cart,
+      cartCount,
+      cartLoading,
+      cartSubtotal,
+      addToCart,
+      updateQuantity,
+      removeFromCart,
+      clearCart
+    }}>
       {children}
-
       <AnimatePresence>
         {toast && (
           <motion.div
@@ -136,18 +167,11 @@ export function CartProvider({ children }) {
               toast.type === "success" ? "border-luxury-gold/50" : "border-red-400/50"
             }`}
           >
-            {toast.type === "success" ? (
-              <CheckCircle size={19} className="shrink-0 text-luxury-gold" />
-            ) : (
-              <AlertCircle size={19} className="shrink-0 text-red-400" />
-            )}
+            {toast.type === "success"
+              ? <CheckCircle size={19} className="shrink-0 text-luxury-gold" />
+              : <AlertCircle size={19} className="shrink-0 text-red-400" />}
             <p className="text-xs text-luxury-cream">{toast.message}</p>
-            <button
-              type="button"
-              onClick={() => setToast(null)}
-              aria-label="Dismiss notification"
-              className="ml-2 text-luxury-muted hover:text-luxury-cream"
-            >
+            <button type="button" onClick={() => setToast(null)} aria-label="Dismiss notification" className="ml-2 text-luxury-muted hover:text-luxury-cream">
               <X size={16} />
             </button>
           </motion.div>

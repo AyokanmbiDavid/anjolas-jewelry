@@ -1,32 +1,58 @@
 
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, Package, ShoppingBag, MessageCircle, Clock, CheckCircle } from "lucide-react";
+import {
+  ArrowLeft, Package, ShoppingBag, MessageCircle, Clock, CheckCircle,
+} from "lucide-react";
 import { STORE_SETTINGS } from "../../config/store";
 import { useOrders } from "../../context/OrderContext";
 
-const statuses = ["Pending", "Confirmed", "Processing", "Received"];
+const statuses = ["pending", "confirmed", "processing", "shipped", "delivered"];
 
-const statusStyles = {
-  Pending: "text-yellow-400 border-yellow-400/30 bg-yellow-400/10",
-  Confirmed: "text-blue-400 border-blue-400/30 bg-blue-400/10",
-  Processing: "text-purple-400 border-purple-400/30 bg-purple-400/10",
-  Received: "text-green-400 border-green-400/30 bg-green-400/10",
+const statusLabels = {
+  pending: "Pending",
+  confirmed: "Confirmed",
+  processing: "Processing",
+  shipped: "Shipped",
+  delivered: "Delivered",
+  cancelled: "Cancelled",
 };
 
-const formatPrice = (amount) => new Intl.NumberFormat("en-NG", {
-  style: "currency",
-  currency: "NGN",
-  maximumFractionDigits: 0,
-}).format(amount || 0);
+const statusStyles = {
+  pending: "text-yellow-400 border-yellow-400/30 bg-yellow-400/10",
+  confirmed: "text-blue-400 border-blue-400/30 bg-blue-400/10",
+  processing: "text-purple-400 border-purple-400/30 bg-purple-400/10",
+  shipped: "text-orange-400 border-orange-400/30 bg-orange-400/10",
+  delivered: "text-green-400 border-green-400/30 bg-green-400/10",
+  cancelled: "text-red-400 border-red-400/30 bg-red-400/10",
+};
+
+const formatPrice = (amount) =>
+  new Intl.NumberFormat("en-NG", {
+    style: "currency",
+    currency: "NGN",
+    maximumFractionDigits: 0,
+  }).format(Number(amount) || 0);
+
+const normalizeStatus = (status) =>
+  String(status || "pending").toLowerCase().trim();
 
 export default function MyOrders() {
-  const { orders } = useOrders();
+  const { orders = [] } = useOrders();
   const [activeTab, setActiveTab] = useState("Ongoing");
 
-  const ongoingOrders = orders.filter((order) => order.status !== "Received");
-  const processedOrders = orders.filter((order) => order.status === "Received");
-  const displayedOrders = activeTab === "Ongoing" ? ongoingOrders : processedOrders;
+  const ongoingOrders = orders.filter((order) => {
+    const status = normalizeStatus(order.status);
+    return status !== "delivered" && status !== "cancelled";
+  });
+
+  const processedOrders = orders.filter((order) => {
+    const status = normalizeStatus(order.status);
+    return status === "delivered" || status === "cancelled";
+  });
+
+  const displayedOrders =
+    activeTab === "Ongoing" ? ongoingOrders : processedOrders;
 
   const contactSeller = (order) => {
     const message = `Hello Anjola's Jewelry, I want to ask about my order ${order.reference}.`;
@@ -42,7 +68,9 @@ export default function MyOrders() {
         </Link>
 
         <div className="mb-10 border-b border-luxury-gold/20 pb-8">
-          <p className="mb-3 text-xs uppercase tracking-[4px] text-luxury-gold">Your Shopping History</p>
+          <p className="mb-3 text-xs uppercase tracking-[4px] text-luxury-gold">
+            Your Shopping History
+          </p>
           <h1 className="font-serif text-4xl sm:text-5xl">My Orders</h1>
           <p className="mt-4 max-w-xl text-sm leading-7 text-luxury-muted">
             View your purchases and track your orders from Anjola's Jewelry.
@@ -55,7 +83,6 @@ export default function MyOrders() {
             <p className="text-2xl font-semibold">{orders.length}</p>
             <p className="mt-1 text-xs text-luxury-muted">Total Orders</p>
           </div>
-
           <div className="border border-luxury-gold/20 bg-luxury-surface p-5">
             <Clock size={22} className="mb-3 text-luxury-gold" />
             <p className="text-2xl font-semibold">{ongoingOrders.length}</p>
@@ -87,20 +114,19 @@ export default function MyOrders() {
             <p className="mx-auto mt-3 max-w-sm text-sm leading-7 text-luxury-muted">
               {activeTab === "Ongoing"
                 ? "Your active orders will appear here."
-                : "Your received orders will appear here."}
+                : "Your delivered and cancelled orders will appear here."}
             </p>
-            <Link
-              to="/shop"
-              className="mt-8 inline-flex border border-luxury-gold bg-luxury-gold px-8 py-3 text-xs font-semibold uppercase tracking-widest text-luxury-bg transition hover:bg-luxury-goldLight"
-            >
+            <Link to="/shop" className="mt-8 inline-flex border border-luxury-gold bg-luxury-gold px-8 py-3 text-xs font-semibold uppercase tracking-widest text-luxury-bg transition hover:bg-luxury-goldLight">
               Start Shopping
             </Link>
           </div>
         ) : (
           <div className="space-y-5">
             {displayedOrders.map((order, index) => {
-              const status = statuses.includes(order.status) ? order.status : "Pending";
+              const status = normalizeStatus(order.status);
               const currentStep = statuses.indexOf(status);
+              const isCancelled = status === "cancelled";
+              const displayStatus = statusLabels[status] || statusLabels.pending;
 
               return (
                 <div
@@ -123,9 +149,9 @@ export default function MyOrders() {
                           : "Date unavailable"}
                       </p>
                     </div>
-
-                    <span className={`inline-flex w-fit items-center gap-2 border px-4 py-2 text-xs uppercase tracking-wider ${statusStyles[status]}`}>
-                      <Clock size={14} /> {status}
+                    <span className={`inline-flex w-fit items-center gap-2 border px-4 py-2 text-xs uppercase tracking-wider ${statusStyles[status] || statusStyles.pending}`}>
+                      {status === "delivered" ? <CheckCircle size={14} /> : <Clock size={14} />}
+                      {displayStatus}
                     </span>
                   </div>
 
@@ -146,29 +172,36 @@ export default function MyOrders() {
                   </div>
 
                   <div className="border-t border-luxury-gold/10 py-6">
-                    <p className="mb-5 text-xs uppercase tracking-widest text-luxury-muted">Order Progress</p>
-                    <div className="grid grid-cols-4 gap-2">
-                      {statuses.map((step, stepIndex) => {
-                        const completed = currentStep >= stepIndex;
-
-                        return (
-                          <div key={step} className="text-center">
-                            <div className={`mx-auto flex h-8 w-8 items-center justify-center border ${
-                              completed
-                                ? "border-luxury-gold bg-luxury-gold text-luxury-bg"
-                                : "border-luxury-muted/30 text-luxury-muted"
-                            }`}>
-                              {completed ? <CheckCircle size={16} /> : <Clock size={16} />}
+                    <p className="mb-5 text-xs uppercase tracking-widest text-luxury-muted">
+                      {isCancelled ? "Order Cancelled" : "Order Progress"}
+                    </p>
+                    {isCancelled ? (
+                      <p className="border border-red-400/20 bg-red-400/5 p-4 text-sm text-red-400">
+                        This order has been cancelled.
+                      </p>
+                    ) : (
+                      <div className="grid grid-cols-5 gap-2">
+                        {statuses.map((step, stepIndex) => {
+                          const completed = currentStep >= stepIndex;
+                          return (
+                            <div key={step} className="text-center">
+                              <div className={`mx-auto flex h-8 w-8 items-center justify-center border ${
+                                completed
+                                  ? "border-luxury-gold bg-luxury-gold text-luxury-bg"
+                                  : "border-luxury-muted/30 text-luxury-muted"
+                              }`}>
+                                {completed ? <CheckCircle size={16} /> : <Clock size={16} />}
+                              </div>
+                              <p className={`mt-2 text-[10px] sm:text-xs ${
+                                completed ? "text-luxury-gold" : "text-luxury-muted"
+                              }`}>
+                                {statusLabels[step]}
+                              </p>
                             </div>
-                            <p className={`mt-2 text-[10px] sm:text-xs ${
-                              completed ? "text-luxury-gold" : "text-luxury-muted"
-                            }`}>
-                              {step}
-                            </p>
-                          </div>
-                        );
-                      })}
-                    </div>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
 
                   <div className="flex flex-col justify-between gap-4 border-t border-luxury-gold/10 pt-5 sm:flex-row sm:items-center">
@@ -178,7 +211,6 @@ export default function MyOrders() {
                         {formatPrice(order.total)}
                       </p>
                     </div>
-
                     <button
                       type="button"
                       onClick={() => contactSeller(order)}

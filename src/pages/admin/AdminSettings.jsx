@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -6,6 +5,10 @@ import {
   Save, CheckCircle, AlertCircle, X
 } from "lucide-react";
 import { STORE_SETTINGS } from "../../config/store";
+import {
+  getStoreSettings,
+  saveStoreSettings
+} from "../../services/storeSettingsService";
 
 const SETTINGS_KEY = "anjola-store-settings";
 
@@ -20,16 +23,45 @@ const defaultSettings = {
 
 export default function AdminSettings() {
   const [settings, setSettings] = useState(defaultSettings);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState(null);
 
   useEffect(() => {
-    try {
-      const stored = localStorage.getItem(SETTINGS_KEY);
-      if (stored) setSettings({ ...defaultSettings, ...JSON.parse(stored) });
-    } catch (error) {
-      console.error("Could not load store settings:", error);
-      setToast({ type: "error", message: "Could not load store settings." });
-    }
+    let mounted = true;
+
+    const loadSettings = async () => {
+      try {
+        const storedSettings = await getStoreSettings();
+
+        if (storedSettings) {
+          if (mounted) setSettings({ ...defaultSettings, ...storedSettings });
+        } else {
+          const legacy = localStorage.getItem(SETTINGS_KEY);
+          const initialSettings = legacy
+            ? { ...defaultSettings, ...JSON.parse(legacy) }
+            : defaultSettings;
+
+          const saved = await saveStoreSettings(initialSettings);
+          if (mounted) setSettings(saved);
+
+          if (legacy) localStorage.removeItem(SETTINGS_KEY);
+        }
+      } catch (error) {
+        console.error("Could not load store settings:", error);
+        if (mounted) {
+          setToast({
+            type: "error",
+            message: "Could not load settings from Supabase. Please refresh and try again.",
+          });
+        }
+      } finally {
+        if (mounted) setLoading(false);
+      }
+    };
+
+    loadSettings();
+    return () => { mounted = false; };
   }, []);
 
   useEffect(() => {
@@ -43,15 +75,26 @@ export default function AdminSettings() {
     setSettings((previous) => ({ ...previous, [name]: value }));
   };
 
-  const handleSave = (event) => {
+  const handleSave = async (event) => {
     event.preventDefault();
+    setSaving(true);
 
     try {
-      localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
-      setToast({ type: "success", message: "Store settings saved successfully." });
+      const saved = await saveStoreSettings(settings);
+      setSettings(saved);
+      localStorage.removeItem(SETTINGS_KEY);
+      setToast({
+        type: "success",
+        message: "Store settings saved to Supabase successfully.",
+      });
     } catch (error) {
       console.error("Could not save store settings:", error);
-      setToast({ type: "error", message: "Could not save settings. Please try again." });
+      setToast({
+        type: "error",
+        message: error.message || "Could not save settings. Please try again.",
+      });
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -60,6 +103,14 @@ export default function AdminSettings() {
 
   const labelClass =
     "mb-2 block text-xs uppercase tracking-wider text-luxury-muted";
+
+  if (loading) {
+    return (
+      <div className="flex min-h-60 items-center justify-center text-sm text-luxury-muted">
+        Loading store settings...
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto max-w-5xl space-y-8">
@@ -80,11 +131,7 @@ export default function AdminSettings() {
             ) : (
               <AlertCircle size={20} className="shrink-0 text-red-400" />
             )}
-
-            <p className="flex-1 text-sm text-luxury-cream">
-              {toast.message}
-            </p>
-
+            <p className="flex-1 text-sm text-luxury-cream">{toast.message}</p>
             <button
               type="button"
               onClick={() => setToast(null)}
@@ -116,53 +163,27 @@ export default function AdminSettings() {
               <Store size={20} />
             </div>
             <div>
-              <h2 className="font-serif text-xl text-luxury-cream">
-                Store Information
-              </h2>
-              <p className="mt-1 text-xs text-luxury-muted">
-                Your business identity and description.
-              </p>
+              <h2 className="font-serif text-xl text-luxury-cream">Store Information</h2>
+              <p className="mt-1 text-xs text-luxury-muted">Your business identity and description.</p>
             </div>
           </div>
-
           <div className="grid gap-5 p-5 sm:grid-cols-2">
             <div>
               <label className={labelClass}>Store Name</label>
-              <input
-                name="name"
-                value={settings.name}
-                onChange={handleChange}
-                placeholder="Your store name"
-                className={inputClass}
-                required
-              />
+              <input name="name" value={settings.name} onChange={handleChange} placeholder="Your store name" className={inputClass} required />
             </div>
-
             <div>
               <label className={labelClass}>Currency</label>
-              <select
-                name="currency"
-                value={settings.currency}
-                onChange={handleChange}
-                className={inputClass}
-              >
+              <select name="currency" value={settings.currency} onChange={handleChange} className={inputClass}>
                 <option value="NGN">Nigerian Naira (NGN)</option>
                 <option value="USD">US Dollar (USD)</option>
                 <option value="GBP">British Pound (GBP)</option>
                 <option value="EUR">Euro (EUR)</option>
               </select>
             </div>
-
             <div className="sm:col-span-2">
               <label className={labelClass}>Store Description</label>
-              <textarea
-                name="description"
-                value={settings.description}
-                onChange={handleChange}
-                rows={3}
-                placeholder="Describe your jewelry store..."
-                className={`${inputClass} resize-none`}
-              />
+              <textarea name="description" value={settings.description} onChange={handleChange} rows={3} placeholder="Describe your jewelry store..." className={`${inputClass} resize-none`} />
             </div>
           </div>
         </section>
@@ -173,60 +194,31 @@ export default function AdminSettings() {
               <MessageCircle size={20} />
             </div>
             <div>
-              <h2 className="font-serif text-xl text-luxury-cream">
-                Contact Information
-              </h2>
-              <p className="mt-1 text-xs text-luxury-muted">
-                How customers can reach your business.
-              </p>
+              <h2 className="font-serif text-xl text-luxury-cream">Contact Information</h2>
+              <p className="mt-1 text-xs text-luxury-muted">How customers can reach your business.</p>
             </div>
           </div>
-
           <div className="grid gap-5 p-5 sm:grid-cols-2">
             <div>
               <label className={labelClass}>WhatsApp Number</label>
               <div className="flex items-center border border-luxury-gold/20 bg-luxury-bg px-3 focus-within:border-luxury-gold">
                 <Phone size={17} className="shrink-0 text-luxury-gold" />
-                <input
-                  name="whatsappNumber"
-                  value={settings.whatsappNumber}
-                  onChange={handleChange}
-                  placeholder="2348123456789"
-                  className="w-full bg-transparent px-3 py-3 text-sm text-luxury-cream outline-none placeholder:text-luxury-muted"
-                />
+                <input name="whatsappNumber" value={settings.whatsappNumber} onChange={handleChange} placeholder="2348123456789" className="w-full bg-transparent px-3 py-3 text-sm text-luxury-cream outline-none placeholder:text-luxury-muted" />
               </div>
-              <p className="mt-2 text-[11px] text-luxury-muted">
-                Include your country code, without the plus sign.
-              </p>
+              <p className="mt-2 text-[11px] text-luxury-muted">Include your country code, without the plus sign.</p>
             </div>
-
             <div>
               <label className={labelClass}>Business Email</label>
               <div className="flex items-center border border-luxury-gold/20 bg-luxury-bg px-3 focus-within:border-luxury-gold">
                 <Mail size={17} className="shrink-0 text-luxury-gold" />
-                <input
-                  type="email"
-                  name="email"
-                  value={settings.email}
-                  onChange={handleChange}
-                  placeholder="hello@example.com"
-                  className="w-full bg-transparent px-3 py-3 text-sm text-luxury-cream outline-none placeholder:text-luxury-muted"
-                />
+                <input type="email" name="email" value={settings.email} onChange={handleChange} placeholder="hello@example.com" className="w-full bg-transparent px-3 py-3 text-sm text-luxury-cream outline-none placeholder:text-luxury-muted" />
               </div>
             </div>
-
             <div className="sm:col-span-2">
               <label className={labelClass}>Business Address</label>
               <div className="flex items-start border border-luxury-gold/20 bg-luxury-bg px-3 focus-within:border-luxury-gold">
                 <MapPin size={17} className="mt-3 shrink-0 text-luxury-gold" />
-                <textarea
-                  name="address"
-                  value={settings.address}
-                  onChange={handleChange}
-                  rows={2}
-                  placeholder="Enter your business address"
-                  className="w-full resize-none bg-transparent px-3 py-3 text-sm text-luxury-cream outline-none placeholder:text-luxury-muted"
-                />
+                <textarea name="address" value={settings.address} onChange={handleChange} rows={2} placeholder="Enter your business address" className="w-full resize-none bg-transparent px-3 py-3 text-sm text-luxury-cream outline-none placeholder:text-luxury-muted" />
               </div>
             </div>
           </div>
@@ -238,13 +230,9 @@ export default function AdminSettings() {
               <Globe size={20} />
             </div>
             <div>
-              <h2 className="font-serif text-lg text-luxury-cream">
-                Store Preferences
-              </h2>
+              <h2 className="font-serif text-lg text-luxury-cream">Store Preferences</h2>
               <p className="mt-1 text-xs leading-5 text-luxury-muted">
-                Settings are currently saved in this browser. They are not
-                yet synchronized with other devices or automatically applied
-                throughout the storefront.
+                Your store settings are now stored in Supabase and can be shared across devices.
               </p>
             </div>
           </div>
@@ -254,10 +242,11 @@ export default function AdminSettings() {
           <motion.button
             whileTap={{ scale: 0.98 }}
             type="submit"
-            className="flex w-full items-center justify-center gap-2 bg-luxury-gold px-7 py-3 text-xs font-semibold uppercase tracking-widest text-luxury-bg transition hover:bg-luxury-goldLight sm:w-auto"
+            disabled={saving}
+            className="flex w-full items-center justify-center gap-2 bg-luxury-gold px-7 py-3 text-xs font-semibold uppercase tracking-widest text-luxury-bg transition hover:bg-luxury-goldLight disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
           >
             <Save size={17} />
-            Save Settings
+            {saving ? "Saving..." : "Save Settings"}
           </motion.button>
         </div>
       </form>

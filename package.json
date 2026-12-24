@@ -11,7 +11,7 @@
   },
   "dependencies": {
     "@heroicons/react": "^2.2.0",
-    "@supabase/supabase-js": "^2.119.0",
+    "@supabase/supabase-js": "^2.121.0",
     "@tanstack/react-query": "^5.90.16",
     "axios": "^1.12.2",
     "browser-image-compression": "^2.0.2",

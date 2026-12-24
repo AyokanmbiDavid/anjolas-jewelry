@@ -1,60 +1,40 @@
 import { createContext, useContext, useEffect, useState } from "react";
+import { getCollections } from "../services/collectionService";
 
 const CollectionContext = createContext(null);
-const COLLECTIONS_KEY = "anjola-collections";
-
-const initialCollections = [
-  {
-    id: "necklaces",
-    name: "Necklaces",
-    description: "Elegant pieces for every occasion.",
-    image: "",
-    active: true,
-  },
-  {
-    id: "bracelets",
-    name: "Bracelets",
-    description: "Beautiful details for your wrist.",
-    image: "",
-    active: true,
-  },
-  {
-    id: "earrings",
-    name: "Earrings",
-    description: "Timeless elegance in every detail.",
-    image: "",
-    active: true,
-  },
-  {
-    id: "rings",
-    name: "Rings",
-    description: "Statement pieces made to shine.",
-    image: "",
-    active: true,
-  },
-];
 
 export function CollectionProvider({ children }) {
-  const [collections, setCollections] = useState(() => {
+  const [collections, setCollections] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  const refreshCollections = async () => {
     try {
-      const saved = localStorage.getItem(COLLECTIONS_KEY);
-      return saved ? JSON.parse(saved) : initialCollections;
-    } catch (error) {
-      console.error("Could not load collections:", error);
-      return initialCollections;
+      setError("");
+      const data = await getCollections();
+      setCollections(data);
+    } catch (err) {
+      console.error("Could not load collections:", err);
+      setError(err.message || "Could not load collections.");
+    } finally {
+      setLoading(false);
     }
-  });
+  };
 
   useEffect(() => {
-    try {
-      localStorage.setItem(COLLECTIONS_KEY, JSON.stringify(collections));
-    } catch (error) {
-      console.error("Could not save collections:", error);
-    }
-  }, [collections]);
+    refreshCollections();
+  }, []);
 
   return (
-    <CollectionContext.Provider value={{ collections, setCollections }}>
+    <CollectionContext.Provider
+      value={{
+        collections,
+        setCollections,
+        loading,
+        error,
+        refreshCollections,
+      }}
+    >
       {children}
     </CollectionContext.Provider>
   );

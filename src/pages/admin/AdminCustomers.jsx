@@ -2,11 +2,10 @@
 import { useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  Search, Users, UserCheck, ShoppingBag, Wallet,
-  X, Mail, Phone, MapPin, CalendarDays, Eye,
-  ChevronDown, UserRound
+  Search, Users, UserCheck, ShoppingBag, Wallet, X, Mail, Phone,
+  MapPin, CalendarDays, Eye, ChevronDown, UserRound
 } from "lucide-react";
-import { orders } from "../../data/orders";
+import { useOrders } from "../../context/OrderContext";
 
 const formatPrice = (amount) =>
   new Intl.NumberFormat("en-NG", {
@@ -16,21 +15,24 @@ const formatPrice = (amount) =>
   }).format(Number(amount) || 0);
 
 const getCustomerName = (order) =>
-  order.customerName || order.customer?.name || order.name || "Guest Customer";
+  order.customerName || order.customer?.name || "Guest Customer";
 
 const getCustomerEmail = (order) =>
-  order.email || order.customer?.email || "";
+  order.customerEmail || order.customer?.email || "";
 
 const getCustomerPhone = (order) =>
-  order.phone || order.customer?.phone || "";
+  order.customerPhone || order.customer?.phone || "";
 
 const getCustomerAddress = (order) =>
-  order.address || order.deliveryAddress || order.customer?.address || "";
+  order.deliveryAddress || order.customer?.address || "";
 
 const getOrderTotal = (order) =>
   Number(order.total || order.totalAmount || order.amount || 0);
 
+const getOrderDate = (order) => order.date || order.createdAt || "";
+
 export default function AdminCustomers() {
+  const { orders = [], ordersLoading } = useOrders();
   const [search, setSearch] = useState("");
   const [selectedCustomer, setSelectedCustomer] = useState(null);
   const [statusFilter, setStatusFilter] = useState("All");
@@ -53,20 +55,23 @@ export default function AdminCustomers() {
           address: getCustomerAddress(order),
           orders: [],
           totalSpent: 0,
-          lastOrder: order.createdAt || order.date || "",
+          lastOrder: getOrderDate(order),
         });
       }
 
       const customer = customerMap.get(key);
       customer.orders.push(order);
       customer.totalSpent += getOrderTotal(order);
-      customer.lastOrder = order.createdAt || order.date || customer.lastOrder;
+
+      if (getOrderDate(order)) {
+        customer.lastOrder = getOrderDate(order);
+      }
     });
 
     return Array.from(customerMap.values()).sort(
       (a, b) => b.totalSpent - a.totalSpent
     );
-  }, []);
+  }, [orders]);
 
   const filteredCustomers = customers.filter((customer) => {
     const matchesSearch = [
@@ -91,12 +96,28 @@ export default function AdminCustomers() {
     (customer) => customer.orders.length > 1
   ).length;
 
+  const totalOrders = customers.reduce(
+    (sum, customer) => sum + customer.orders.length, 0
+  );
+
   const stats = [
     { label: "Total Customers", value: customers.length, icon: Users },
     { label: "Returning Customers", value: returningCustomers, icon: UserCheck },
-    { label: "Total Orders", value: customers.reduce((sum, customer) => sum + customer.orders.length, 0), icon: ShoppingBag },
+    { label: "Total Orders", value: totalOrders, icon: ShoppingBag },
     { label: "Customer Revenue", value: formatPrice(totalRevenue), icon: Wallet },
   ];
+
+  const formatDate = (date) => {
+    if (!date) return "Date unavailable";
+    const parsed = new Date(date);
+    return Number.isNaN(parsed.getTime())
+      ? date
+      : parsed.toLocaleDateString("en-NG", {
+          day: "numeric",
+          month: "short",
+          year: "numeric",
+        });
+  };
 
   return (
     <div className="space-y-8">
@@ -108,14 +129,13 @@ export default function AdminCustomers() {
           Customers
         </h1>
         <p className="mt-2 text-sm text-luxury-muted">
-          View and manage your store's customers.
+          View your customers and their actual order history.
         </p>
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {stats.map((stat, index) => {
           const Icon = stat.icon;
-
           return (
             <motion.div
               key={stat.label}
@@ -128,7 +148,7 @@ export default function AdminCustomers() {
                 <div>
                   <p className="text-xs text-luxury-muted">{stat.label}</p>
                   <p className="mt-3 text-xl font-semibold text-luxury-cream">
-                    {stat.value}
+                    {ordersLoading ? "..." : stat.value}
                   </p>
                 </div>
                 <div className="border border-luxury-gold/20 p-3 text-luxury-gold">
@@ -147,7 +167,7 @@ export default function AdminCustomers() {
               Customer Directory
             </h2>
             <p className="mt-1 text-xs text-luxury-muted">
-              {filteredCustomers.length} customers found
+              {ordersLoading ? "Loading customers..." : `${filteredCustomers.length} customers found`}
             </p>
           </div>
 
@@ -161,31 +181,29 @@ export default function AdminCustomers() {
                 className="w-full bg-transparent py-3 text-sm text-luxury-cream outline-none placeholder:text-luxury-muted sm:w-56"
               />
             </div>
-
             <div className="relative">
               <select
                 value={statusFilter}
                 onChange={(event) => setStatusFilter(event.target.value)}
                 className="w-full appearance-none border border-luxury-gold/20 bg-luxury-bg px-4 py-3 pr-9 text-sm text-luxury-cream outline-none"
               >
-                <option>All</option>
-                <option>New</option>
-                <option>Returning</option>
+                <option value="All">All</option>
+                <option value="New">New</option>
+                <option value="Returning">Returning</option>
               </select>
-              <ChevronDown
-                size={15}
-                className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-luxury-gold"
-              />
+              <ChevronDown size={15} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-luxury-gold" />
             </div>
           </div>
         </div>
 
-        {filteredCustomers.length === 0 ? (
+        {ordersLoading ? (
+          <div className="px-5 py-16 text-center text-sm text-luxury-muted">
+            Loading customer records...
+          </div>
+        ) : filteredCustomers.length === 0 ? (
           <div className="px-5 py-16 text-center">
             <Users size={35} className="mx-auto text-luxury-gold/50" />
-            <p className="mt-4 text-sm text-luxury-cream">
-              No customers found
-            </p>
+            <p className="mt-4 text-sm text-luxury-cream">No customers found</p>
             <p className="mt-1 text-xs text-luxury-muted">
               Customers will appear here when orders are available.
             </p>
@@ -203,7 +221,6 @@ export default function AdminCustomers() {
                   <th className="px-5 py-4 font-medium">Action</th>
                 </tr>
               </thead>
-
               <tbody className="divide-y divide-luxury-gold/10">
                 {filteredCustomers.map((customer) => (
                   <tr key={customer.id} className="text-sm">
@@ -213,41 +230,33 @@ export default function AdminCustomers() {
                           <UserRound size={18} />
                         </div>
                         <div>
-                          <p className="font-medium text-luxury-cream">
-                            {customer.name}
-                          </p>
+                          <p className="font-medium text-luxury-cream">{customer.name}</p>
                           <p className="mt-1 text-xs text-luxury-muted">
                             {customer.email || "No email provided"}
                           </p>
                         </div>
                       </div>
                     </td>
-
                     <td className="px-5 py-4 text-xs text-luxury-muted">
                       {customer.phone || "No phone provided"}
                     </td>
-
                     <td className="px-5 py-4 text-luxury-cream">
                       {customer.orders.length}
                     </td>
-
                     <td className="px-5 py-4 font-medium text-luxury-gold">
                       {formatPrice(customer.totalSpent)}
                     </td>
-
                     <td className="px-5 py-4">
                       <span className="border border-luxury-gold/20 px-2 py-1 text-[10px] uppercase tracking-wider text-luxury-gold">
                         {customer.orders.length > 1 ? "Returning" : "New"}
                       </span>
                     </td>
-
                     <td className="px-5 py-4">
                       <button
                         onClick={() => setSelectedCustomer(customer)}
                         className="flex items-center gap-2 border border-luxury-gold/30 px-3 py-2 text-xs text-luxury-gold transition hover:bg-luxury-gold hover:text-luxury-bg"
                       >
-                        <Eye size={14} />
-                        View
+                        <Eye size={14} /> View
                       </button>
                     </td>
                   </tr>
@@ -260,11 +269,15 @@ export default function AdminCustomers() {
 
       <AnimatePresence>
         {selectedCustomer && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 p-4">
+          <div
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 p-4"
+            onClick={() => setSelectedCustomer(null)}
+          >
             <motion.div
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 20 }}
+              onClick={(event) => event.stopPropagation()}
               className="max-h-[90vh] w-full max-w-2xl overflow-y-auto border border-luxury-gold/20 bg-luxury-surface"
             >
               <div className="flex items-center justify-between border-b border-luxury-gold/20 p-5">
@@ -294,7 +307,6 @@ export default function AdminCustomers() {
                     </p>
                   </div>
                 </div>
-
                 <div className="flex items-center gap-3 border border-luxury-gold/10 p-4">
                   <Phone size={18} className="text-luxury-gold" />
                   <div>
@@ -304,7 +316,6 @@ export default function AdminCustomers() {
                     </p>
                   </div>
                 </div>
-
                 <div className="flex items-center gap-3 border border-luxury-gold/10 p-4 sm:col-span-2">
                   <MapPin size={18} className="shrink-0 text-luxury-gold" />
                   <div>
@@ -314,14 +325,12 @@ export default function AdminCustomers() {
                     </p>
                   </div>
                 </div>
-
                 <div className="border border-luxury-gold/10 p-4">
                   <p className="text-xs text-luxury-muted">Total Orders</p>
                   <p className="mt-2 text-xl text-luxury-cream">
                     {selectedCustomer.orders.length}
                   </p>
                 </div>
-
                 <div className="border border-luxury-gold/10 p-4">
                   <p className="text-xs text-luxury-muted">Total Spent</p>
                   <p className="mt-2 text-xl text-luxury-gold">
@@ -331,10 +340,7 @@ export default function AdminCustomers() {
               </div>
 
               <div className="border-t border-luxury-gold/20 p-5">
-                <h3 className="font-serif text-lg text-luxury-cream">
-                  Order History
-                </h3>
-
+                <h3 className="font-serif text-lg text-luxury-cream">Order History</h3>
                 <div className="mt-4 space-y-3">
                   {selectedCustomer.orders.map((order, index) => (
                     <div
@@ -347,7 +353,10 @@ export default function AdminCustomers() {
                         </p>
                         <p className="mt-1 flex items-center gap-2 text-xs text-luxury-muted">
                           <CalendarDays size={13} />
-                          {order.createdAt || order.date || "Date unavailable"}
+                          {formatDate(getOrderDate(order))}
+                        </p>
+                        <p className="mt-1 text-[10px] uppercase tracking-wider text-luxury-muted">
+                          {order.status || "Status unavailable"}
                         </p>
                       </div>
                       <p className="font-medium text-luxury-gold">

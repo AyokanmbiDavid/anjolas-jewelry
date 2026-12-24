@@ -1,13 +1,15 @@
 
-import { useEffect, useState } from "react";
-import { NavLink } from "react-router-dom";
+import { useState } from "react";
+import { NavLink, Link, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Home, ShoppingBag, Gem, Heart, UserRound, Instagram, X,
-  Package, LayoutDashboard, ShoppingCart, LogOut, AlertCircle
+  Package, LayoutDashboard, ShoppingCart, CalendarDays,
+  LogOut, LogIn, CheckCircle, AlertCircle,
 } from "lucide-react";
 import { useCart } from "../../context/CartContext";
 import { useOrders } from "../../context/OrderContext";
+import { useAuth } from "../../context/AuthContext";
 
 const links = [
   { name: "Home", path: "/", icon: Home },
@@ -16,6 +18,7 @@ const links = [
   { name: "Wishlist", path: "/wishlist", icon: Heart },
   { name: "My Account", path: "/account", icon: UserRound },
   { name: "My Orders", path: "/my-orders", icon: Package, showBadge: true },
+  { name: "Events", path: "/events", icon: CalendarDays },
 ];
 
 export default function CustomerSidebar({ open, onClose }) {
@@ -31,7 +34,6 @@ export default function CustomerSidebar({ open, onClose }) {
               onClick={onClose}
               className="fixed inset-0 z-[100] bg-black/70 backdrop-blur-sm lg:hidden"
             />
-
             <motion.aside
               initial={{ x: "-100%" }}
               animate={{ x: 0 }}
@@ -54,19 +56,28 @@ export default function CustomerSidebar({ open, onClose }) {
 
 function SidebarContent({ onClose, mobile = false }) {
   const { cartCount } = useCart();
-  const { orders } = useOrders();
+  const { orders = [] } = useOrders();
+  const { user, profile, signOut } = useAuth();
+  const navigate = useNavigate();
   const [toast, setToast] = useState(null);
+  const [loggingOut, setLoggingOut] = useState(false);
 
-  const orderCount = orders?.length || 0;
+  const orderCount = orders.filter(
+    (order) => String(order.status || "").toLowerCase().trim() !== "delivered"
+  ).length;
 
-  useEffect(() => {
-    if (!toast) return;
-    const timer = setTimeout(() => setToast(null), 3500);
-    return () => clearTimeout(timer);
-  }, [toast]);
-
-  const handleLogout = () => {
-    setToast("Logout will be available when authentication is connected.");
+  const handleLogout = async () => {
+    if (loggingOut) return;
+    setLoggingOut(true);
+    try {
+      await signOut();
+      setToast({ type: "success", message: "You have been logged out successfully." });
+      onClose?.();
+      setTimeout(() => navigate("/login", { replace: true }), 900);
+    } catch (error) {
+      setToast({ type: "error", message: error.message || "Unable to log out. Please try again." });
+      setLoggingOut(false);
+    }
   };
 
   return (
@@ -77,11 +88,15 @@ function SidebarContent({ onClose, mobile = false }) {
             initial={{ opacity: 0, y: -15 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -15 }}
-            className="fixed right-4 top-4 z-[150] flex max-w-sm items-center gap-3 border border-luxury-gold/30 bg-luxury-surface p-4 shadow-xl"
+            className="fixed right-4 top-4 z-[200] flex max-w-sm items-center gap-3 border border-luxury-gold/30 bg-luxury-surface p-4 shadow-xl"
           >
-            <AlertCircle size={19} className="shrink-0 text-luxury-gold" />
-            <p className="flex-1 text-xs text-luxury-cream">{toast}</p>
-            <button onClick={() => setToast(null)} aria-label="Close notification">
+            {toast.type === "success" ? (
+              <CheckCircle size={19} className="shrink-0 text-luxury-gold" />
+            ) : (
+              <AlertCircle size={19} className="shrink-0 text-red-400" />
+            )}
+            <p className="flex-1 text-xs text-luxury-cream">{toast.message}</p>
+            <button type="button" onClick={() => setToast(null)} aria-label="Close notification">
               <X size={16} className="text-luxury-muted" />
             </button>
           </motion.div>
@@ -105,10 +120,7 @@ function SidebarContent({ onClose, mobile = false }) {
       </NavLink>
 
       <div className="my-9 h-px bg-luxury-border" />
-
-      <span className="mb-4 ml-2 text-[9px] font-semibold tracking-[3px] text-luxury-gold">
-        MENU
-      </span>
+      <span className="mb-4 ml-2 text-[9px] font-semibold tracking-[3px] text-luxury-gold">MENU</span>
 
       <nav className="flex flex-col gap-2">
         {links.map(({ name, path, icon: Icon, showBadge }) => (
@@ -129,7 +141,6 @@ function SidebarContent({ onClose, mobile = false }) {
               <Icon size={18} strokeWidth={1.7} />
               {name}
             </span>
-
             {showBadge && orderCount > 0 && (
               <span className="flex min-h-6 min-w-6 items-center justify-center border border-luxury-gold/40 bg-luxury-gold px-1.5 text-[10px] font-semibold text-luxury-bg">
                 {orderCount > 99 ? "99+" : orderCount}
@@ -151,35 +162,40 @@ function SidebarContent({ onClose, mobile = false }) {
         >
           <ShoppingCart size={18} strokeWidth={1.7} />
           Shopping Cart
+          {cartCount > 0 && (
+            <span className="ml-auto border border-luxury-gold/40 bg-luxury-gold px-2 py-1 text-[10px] font-bold text-luxury-bg">
+              {cartCount > 99 ? "99+" : cartCount}
+            </span>
+          )}
         </NavLink>
       </nav>
 
       <div className="mt-auto">
-        <NavLink
-          to="/admin"
-          onClick={onClose}
-          className={({ isActive }) =>
-            `mb-7 flex items-center gap-3 border border-luxury-border px-3 py-3.5 text-sm transition ${
-              isActive
-                ? "bg-luxury-gold/10 text-luxury-gold"
-                : "text-luxury-muted hover:border-luxury-gold hover:text-luxury-gold"
-            }`
-          }
-        >
-          <LayoutDashboard size={18} strokeWidth={1.7} />
-          <span>Navigate to Admin</span>
-        </NavLink>
+        {user && profile?.role === "admin" && (
+          <NavLink
+            to="/admin"
+            onClick={onClose}
+            className={({ isActive }) =>
+              `mb-7 flex items-center gap-3 border border-luxury-border px-3 py-3.5 text-sm transition ${
+                isActive
+                  ? "bg-luxury-gold/10 text-luxury-gold"
+                  : "text-luxury-muted hover:border-luxury-gold hover:text-luxury-gold"
+              }`
+            }
+          >
+            <LayoutDashboard size={18} strokeWidth={1.7} />
+            <span>Navigate to Admin</span>
+          </NavLink>
+        )}
 
         <div className="mb-7 border border-luxury-border bg-luxury-card p-4">
-          <span className="text-[9px] tracking-[2px] text-luxury-gold">
-            THE ART OF GIVING
-          </span>
+          <span className="text-[9px] tracking-[2px] text-luxury-gold">THE ART OF GIVING</span>
           <p className="my-3 text-xs leading-6 text-luxury-muted">
             Find a beautiful gift for someone special.
           </p>
-          <a href="/shop" onClick={onClose} className="text-[11px] text-luxury-gold hover:text-luxury-goldLight">
+          <Link to="/shop" onClick={onClose} className="text-[11px] text-luxury-gold hover:text-luxury-goldLight">
             Explore gifts →
-          </a>
+          </Link>
         </div>
 
         <a
@@ -191,14 +207,26 @@ function SidebarContent({ onClose, mobile = false }) {
           Follow our journey
         </a>
 
-        <button
-          type="button"
-          onClick={handleLogout}
-          className="mt-6 flex w-full items-center gap-3 border-t border-luxury-border pt-5 text-sm text-luxury-muted transition hover:text-red-400"
-        >
-          <LogOut size={18} />
-          Logout
-        </button>
+        {user ? (
+          <button
+            type="button"
+            onClick={handleLogout}
+            disabled={loggingOut}
+            className="mt-6 flex w-full items-center gap-3 border-t border-luxury-border pt-5 text-sm text-luxury-muted transition hover:text-red-400 disabled:opacity-50"
+          >
+            <LogOut size={18} />
+            {loggingOut ? "Logging out..." : "Logout"}
+          </button>
+        ) : (
+          <Link
+            to="/login"
+            onClick={onClose}
+            className="mt-6 flex w-full items-center gap-3 border-t border-luxury-border pt-5 text-sm text-luxury-muted transition hover:text-luxury-gold"
+          >
+            <LogIn size={18} />
+            Sign in
+          </Link>
+        )}
 
         <p className="mt-6 text-[9px] tracking-wider text-luxury-muted/60">
           © {new Date().getFullYear()} ANJOLA'S

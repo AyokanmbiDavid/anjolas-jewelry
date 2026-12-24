@@ -1,133 +1,125 @@
 
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { CheckCircle, AlertCircle, X } from "lucide-react";
+import { useAuth } from "./AuthContext";
+import {
+  getOrders,
+  createOrderFromCart,
+  updateOrderStatus as saveOrderStatus,
+  deleteOrder as removeOrder,
+} from "../services/orderService";
 
 const OrderContext = createContext(null);
-const ORDERS_KEY = "anjola-orders";
+
+const validStatuses = [
+  "pending",
+  "confirmed",
+  "processing",
+  "shipped",
+  "delivered",
+  "cancelled",
+];
 
 export function OrderProvider({ children }) {
-  const [orders, setOrders] = useState(() => {
-    try {
-      const savedOrders = JSON.parse(localStorage.getItem(ORDERS_KEY) || "[]");
-      return Array.isArray(savedOrders) ? savedOrders : [];
-    } catch (error) {
-      console.error("Could not load orders:", error);
-      return [];
-    }
-  });
-
+  const { user } = useAuth();
+  const [orders, setOrders] = useState([]);
+  const [ordersLoading, setOrdersLoading] = useState(true);
   const [toast, setToast] = useState(null);
 
-  useEffect(() => {
-    try {
-      localStorage.setItem(ORDERS_KEY, JSON.stringify(orders));
-    } catch (error) {
-      console.error("Could not save orders:", error);
-      setToast({ type: "error", message: "Could not save orders." });
-    }
-  }, [orders]);
+  const notify = useCallback((type, message) => {
+    setToast({ type, message });
+  }, []);
 
   useEffect(() => {
     if (!toast) return;
-    const timer = setTimeout(() => setToast(null), 3000);
+    const timer = setTimeout(() => setToast(null), 3500);
     return () => clearTimeout(timer);
   }, [toast]);
 
-  useEffect(() => {
-    const handleStorageChange = (event) => {
-      if (event.key !== ORDERS_KEY) return;
-
-      try {
-        const updatedOrders = JSON.parse(event.newValue || "[]");
-        setOrders(Array.isArray(updatedOrders) ? updatedOrders : []);
-      } catch (error) {
-        console.error("Could not sync orders:", error);
-      }
-    };
-
-    window.addEventListener("storage", handleStorageChange);
-    return () => window.removeEventListener("storage", handleStorageChange);
-  }, []);
-
-  const notify = (type, message) => {
-    setToast({ type, message });
-  };
-
-  const addOrder = (newOrder) => {
-    if (!newOrder || typeof newOrder !== "object") {
-      notify("error", "Invalid order details.");
-      return false;
+  const refreshOrders = useCallback(async () => {
+    if (!user?.id) {
+      setOrders([]);
+      setOrdersLoading(false);
+      return [];
     }
 
-    const order = {
-      ...newOrder,
-      reference: newOrder.reference || `ANJ-${Date.now()}`,
-      status: newOrder.status || "Pending",
-      date: newOrder.date || new Date().toISOString(),
-    };
+    setOrdersLoading(true);
+    try {
+      const result = await getOrders();
+      setOrders(result);
+      return result;
+    } catch (error) {
+      console.error("Could not load orders:", error);
+      notify("error", error.message || "Could not load orders.");
+      return [];
+    } finally {
+      setOrdersLoading(false);
+    }
+  }, [user?.id, notify]);
 
-    setOrders((current) => {
-      const alreadyExists = current.some(
-        (item) => item.reference === order.reference
-      );
+  useEffect(() => {
+    refreshOrders();
+  }, [refreshOrders]);
 
-      if (alreadyExists) return current;
-      return [order, ...current];
-    });
-
-    notify("success", "Order added successfully.");
-    return order;
+  const addOrder = async (details) => {
+    try {
+      const order = await createOrderFromCart(details);
+      await refreshOrders();
+      notify("success", "Your order has been created successfully.");
+      return order;
+    } catch (error) {
+      console.error("Could not create order:", error);
+      notify("error", error.message || "Could not create your order.");
+      throw error;
+    }
   };
 
-  const updateOrder = (reference, updates) => {
+  const updateOrder = async (reference, updates) => {
     if (!reference || !updates || typeof updates !== "object") {
       notify("error", "Could not update this order.");
       return false;
     }
 
-    const exists = orders.some((order) => order.reference === reference);
+    try {
+      if (updates.status) {
+        await saveOrderStatus(reference, updates.status);
+      } else {
+        throw new Error("There are no supported order changes.");
+      }
 
-    if (!exists) {
-      notify("error", "Order could not be found.");
+      await refreshOrders();
+      notify("success", "Order updated successfully.");
+      return true;
+    } catch (error) {
+      console.error("Could not update order:", error);
+      notify("error", error.message || "Could not update this order.");
       return false;
     }
-
-    setOrders((current) =>
-      current.map((order) =>
-        order.reference === reference ? { ...order, ...updates } : order
-      )
-    );
-
-    notify("success", "Order updated successfully.");
-    return true;
   };
 
-  const updateOrderStatus = (reference, status) => {
-    const validStatuses = ["Pending", "Confirmed", "Processing", "Received"];
+  const handleUpdateOrderStatus = (reference, status) => {
+    const normalizedStatus = String(status || "").toLowerCase().trim();
 
-    if (!validStatuses.includes(status)) {
-      notify("error", "Invalid order status.");
-      return false;
+    if (!validStatuses.includes(normalizedStatus)) {
+      notify("error", `Invalid order status: ${status}`);
+      return Promise.resolve(false);
     }
 
-    return updateOrder(reference, { status });
+    return updateOrder(reference, { status: normalizedStatus });
   };
 
-  const deleteOrder = (reference) => {
-    const exists = orders.some((order) => order.reference === reference);
-
-    if (!exists) {
-      notify("error", "Order could not be found.");
+  const deleteOrder = async (reference) => {
+    try {
+      await removeOrder(reference);
+      await refreshOrders();
+      notify("success", "Order deleted successfully.");
+      return true;
+    } catch (error) {
+      console.error("Could not delete order:", error);
+      notify("error", error.message || "Could not delete this order.");
       return false;
     }
-
-    setOrders((current) =>
-      current.filter((order) => order.reference !== reference)
-    );
-
-    notify("success", "Order deleted successfully.");
-    return true;
   };
 
   const getOrder = (reference) =>
@@ -135,10 +127,12 @@ export function OrderProvider({ children }) {
 
   const value = {
     orders,
-    setOrders,
+    ordersLoading,
+    refreshOrders,
     addOrder,
+    createOrderFromCart: addOrder,
     updateOrder,
-    updateOrderStatus,
+    updateOrderStatus: handleUpdateOrderStatus,
     deleteOrder,
     getOrder,
   };
@@ -146,7 +140,6 @@ export function OrderProvider({ children }) {
   return (
     <OrderContext.Provider value={value}>
       {children}
-
       <AnimatePresence>
         {toast && (
           <motion.div
@@ -165,9 +158,7 @@ export function OrderProvider({ children }) {
             ) : (
               <AlertCircle size={19} className="shrink-0 text-red-400" />
             )}
-
             <p className="text-xs text-luxury-cream">{toast.message}</p>
-
             <button
               type="button"
               onClick={() => setToast(null)}
@@ -185,10 +176,6 @@ export function OrderProvider({ children }) {
 
 export function useOrders() {
   const context = useContext(OrderContext);
-
-  if (!context) {
-    throw new Error("useOrders must be used inside OrderProvider");
-  }
-
+  if (!context) throw new Error("useOrders must be used inside OrderProvider");
   return context;
 }

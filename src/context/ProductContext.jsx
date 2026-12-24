@@ -1,33 +1,49 @@
-import { createContext, useContext, useEffect, useState } from "react";
-import initialProducts from "../data/products";
+
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+} from "react";
+import { getProducts } from "../services/productService";
 
 const ProductContext = createContext(null);
-const PRODUCTS_KEY = "anjola-products";
 
 export function ProductProvider({ children }) {
-  const [products, setProducts] = useState(() => {
-    try {
-      const savedProducts = localStorage.getItem(PRODUCTS_KEY);
+  const [products, setProducts] = useState([]);
+  const [loadingProducts, setLoadingProducts] = useState(true);
+  const [productError, setProductError] = useState("");
 
-      return savedProducts
-        ? JSON.parse(savedProducts)
-        : initialProducts;
+  const refreshProducts = useCallback(async () => {
+    setLoadingProducts(true);
+    setProductError("");
+
+    try {
+      const data = await getProducts();
+      setProducts(data);
     } catch (error) {
       console.error("Could not load products:", error);
-      return initialProducts;
+      setProductError(error.message || "Could not load products.");
+    } finally {
+      setLoadingProducts(false);
     }
-  });
+  }, []);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(PRODUCTS_KEY, JSON.stringify(products));
-    } catch (error) {
-      console.error("Could not save products:", error);
-    }
-  }, [products]);
+    refreshProducts();
+  }, [refreshProducts]);
 
   return (
-    <ProductContext.Provider value={{ products, setProducts }}>
+    <ProductContext.Provider
+      value={{
+        products,
+        setProducts,
+        loadingProducts,
+        productError,
+        refreshProducts,
+      }}
+    >
       {children}
     </ProductContext.Provider>
   );

@@ -1,15 +1,26 @@
 
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
-import { Menu, ShoppingBag, LogOut, X, AlertCircle } from "lucide-react";
+import { Link, useNavigate } from "react-router-dom";
+import {
+  Menu, ShoppingBag, LogOut, X, AlertCircle, CheckCircle,
+} from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 import AdminSidebar from "../components/admin/AdminSidebar";
 import { useOrders } from "../context/OrderContext";
+import { useAuth } from "../context/AuthContext";
 
 export default function AdminLayout({ children }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [toast, setToast] = useState(null);
-  const { orders } = useOrders();
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  const { orders = [] } = useOrders();
+  const { signOut } = useAuth();
+  const navigate = useNavigate();
+
+  const activeOrders = orders.filter(
+    (order) => String(order.status || "").toLowerCase() !== "delivered"
+  );
 
   useEffect(() => {
     if (!toast) return;
@@ -17,16 +28,30 @@ export default function AdminLayout({ children }) {
     return () => clearTimeout(timer);
   }, [toast]);
 
-  const handleLogout = () => {
-    setToast("Admin logout will be available when authentication is connected.");
+  const handleLogout = async () => {
+    if (loggingOut) return;
+    setLoggingOut(true);
+
+    try {
+      await signOut();
+      setSidebarOpen(false);
+      setToast({
+        type: "success",
+        message: "Administrator logged out successfully.",
+      });
+      setTimeout(() => navigate("/login", { replace: true }), 900);
+    } catch (error) {
+      setToast({
+        type: "error",
+        message: error.message || "Unable to log out. Please try again.",
+      });
+      setLoggingOut(false);
+    }
   };
 
   return (
     <div className="min-h-screen bg-luxury-bg text-luxury-cream">
-      <AdminSidebar
-        open={sidebarOpen}
-        onClose={() => setSidebarOpen(false)}
-      />
+      <AdminSidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
 
       <AnimatePresence>
         {toast && (
@@ -34,11 +59,19 @@ export default function AdminLayout({ children }) {
             initial={{ opacity: 0, y: -20 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -20 }}
-            className="fixed right-4 top-4 z-[150] flex max-w-sm items-center gap-3 border border-luxury-gold/30 bg-luxury-surface p-4 shadow-xl"
+            className={`fixed right-4 top-4 z-[180] flex max-w-sm items-center gap-3 border bg-luxury-surface p-4 shadow-xl ${
+              toast.type === "success"
+                ? "border-luxury-gold/30"
+                : "border-red-500/40"
+            }`}
           >
-            <AlertCircle size={19} className="shrink-0 text-luxury-gold" />
-            <p className="flex-1 text-xs">{toast}</p>
-            <button onClick={() => setToast(null)} aria-label="Close notification">
+            {toast.type === "success" ? (
+              <CheckCircle size={19} className="shrink-0 text-luxury-gold" />
+            ) : (
+              <AlertCircle size={19} className="shrink-0 text-red-400" />
+            )}
+            <p className="flex-1 text-sm">{toast.message}</p>
+            <button type="button" onClick={() => setToast(null)} aria-label="Close notification">
               <X size={16} className="text-luxury-muted" />
             </button>
           </motion.div>
@@ -56,26 +89,22 @@ export default function AdminLayout({ children }) {
             >
               <Menu size={24} />
             </button>
-
             <div>
               <p className="text-sm font-semibold">Admin Panel</p>
-              <p className="text-[10px] text-luxury-muted">
-                Manage your jewelry store
-              </p>
+              <p className="text-[10px] text-luxury-muted">Manage your jewelry store</p>
             </div>
           </div>
 
           <div className="flex items-center gap-3">
             <Link
               to="/admin/orders"
-              aria-label={`${orders.length} total orders`}
+              aria-label={`${activeOrders.length} undelivered orders`}
               className="relative border border-luxury-gold/20 p-2 text-luxury-gold transition hover:bg-luxury-gold/10"
             >
               <ShoppingBag size={19} />
-
-              {orders.length > 0 && (
+              {activeOrders.length > 0 && (
                 <span className="absolute -right-2 -top-2 flex h-[18px] min-w-[18px] items-center justify-center border border-luxury-bg bg-luxury-gold px-1 text-[9px] font-bold text-luxury-bg">
-                  {orders.length > 99 ? "99+" : orders.length}
+                  {activeOrders.length > 99 ? "99+" : activeOrders.length}
                 </span>
               )}
             </Link>
@@ -83,17 +112,16 @@ export default function AdminLayout({ children }) {
             <button
               type="button"
               onClick={handleLogout}
-              className="flex items-center gap-2 border border-luxury-gold/20 px-3 py-2 text-xs text-luxury-muted transition hover:border-red-400/50 hover:text-red-400"
+              disabled={loggingOut}
+              className="flex items-center gap-2 border border-luxury-gold/20 px-3 py-2 text-xs text-luxury-muted transition hover:border-red-400/50 hover:text-red-400 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <LogOut size={17} />
-              <span className="hidden sm:inline">Logout</span>
+              <span>{loggingOut ? "Logging out..." : "Logout"}</span>
             </button>
           </div>
         </header>
 
-        <main className="p-4 sm:p-8">
-          {children}
-        </main>
+        <main className="p-4 sm:p-8">{children}</main>
       </div>
     </div>
   );
