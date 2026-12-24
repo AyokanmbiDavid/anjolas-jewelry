@@ -69,13 +69,20 @@ function SidebarContent({ onClose, mobile = false }) {
   const handleLogout = async () => {
     if (loggingOut) return;
     setLoggingOut(true);
+
     try {
       await signOut();
-      setToast({ type: "success", message: "You have been logged out successfully." });
+      setToast({
+        type: "success",
+        message: "You have been logged out successfully.",
+      });
       onClose?.();
       setTimeout(() => navigate("/login", { replace: true }), 900);
     } catch (error) {
-      setToast({ type: "error", message: error.message || "Unable to log out. Please try again." });
+      setToast({
+        type: "error",
+        message: error.message || "Unable to log out. Please try again.",
+      });
       setLoggingOut(false);
     }
   };
@@ -221,10 +228,10 @@ function SidebarContent({ onClose, mobile = false }) {
           <Link
             to="/login"
             onClick={onClose}
-            className="mt-6 flex w-full items-center gap-3 border-t border-luxury-border pt-5 text-sm text-luxury-muted transition hover:text-luxury-gold"
+            className="mt-6 flex w-full items-center justify-center gap-3 border border-luxury-gold bg-luxury-gold px-4 py-3.5 text-xs font-semibold uppercase tracking-[2px] text-luxury-bg transition hover:bg-transparent hover:text-luxury-gold"
           >
-            <LogIn size={18} />
-            Sign in
+            <LogIn size={17} />
+            Sign In / Register
           </Link>
         )}
 
