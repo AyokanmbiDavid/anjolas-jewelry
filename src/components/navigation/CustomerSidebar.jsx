@@ -39,7 +39,7 @@ export default function CustomerSidebar({ open, onClose }) {
               animate={{ x: 0 }}
               exit={{ x: "-100%" }}
               transition={{ duration: 0.28, ease: "easeInOut" }}
-              className="fixed inset-y-0 left-0 z-[110] flex w-[280px] max-w-[85vw] flex-col border-r border-luxury-border bg-luxury-surface px-6 py-9 lg:hidden"
+              className="fixed inset-y-0 left-0 z-[110] flex h-[100dvh] w-[280px] max-w-[85vw] flex-col overflow-hidden border-r border-luxury-border bg-luxury-surface px-6 py-5 lg:hidden"
             >
               <SidebarContent onClose={onClose} mobile />
             </motion.aside>
@@ -47,7 +47,7 @@ export default function CustomerSidebar({ open, onClose }) {
         )}
       </AnimatePresence>
 
-      <aside className="fixed inset-y-0 left-0 z-50 hidden w-[245px] flex-col border-r border-luxury-border bg-luxury-surface px-6 py-9 lg:flex">
+      <aside className="fixed inset-y-0 left-0 z-50 hidden h-screen w-[245px] flex-col overflow-hidden border-r border-luxury-border bg-luxury-surface px-6 py-5 lg:flex">
         <SidebarContent />
       </aside>
     </>
@@ -72,10 +72,7 @@ function SidebarContent({ onClose, mobile = false }) {
 
     try {
       await signOut();
-      setToast({
-        type: "success",
-        message: "You have been logged out successfully.",
-      });
+      setToast({ type: "success", message: "You have been logged out successfully." });
       onClose?.();
       setTimeout(() => navigate("/login", { replace: true }), 900);
     } catch (error) {
@@ -115,21 +112,27 @@ function SidebarContent({ onClose, mobile = false }) {
           type="button"
           onClick={onClose}
           aria-label="Close navigation"
-          className="absolute right-5 top-5 text-luxury-cream transition hover:text-luxury-gold"
+          className="absolute right-5 top-5 z-20 text-luxury-cream transition hover:text-luxury-gold"
         >
           <X size={23} />
         </button>
       )}
 
-      <NavLink to="/" onClick={onClose} className="flex flex-col items-center gap-2 text-luxury-gold">
-        <span className="font-display text-2xl tracking-[2px]">ANJOLA'S</span>
-        <span className="text-[9px] tracking-[4px] text-luxury-cream">J E W E L R Y</span>
-      </NavLink>
+      {/* Fixed brand header */}
+      <div className="shrink-0">
+        <NavLink to="/" onClick={onClose} className="flex flex-col items-center gap-2 text-luxury-gold">
+          <span className="font-display text-2xl tracking-[2px]">ANJOLA'S</span>
+          <span className="text-[9px] tracking-[4px] text-luxury-cream">J E W E L R Y</span>
+        </NavLink>
 
-      <div className="my-9 h-px bg-luxury-border" />
-      <span className="mb-4 ml-2 text-[9px] font-semibold tracking-[3px] text-luxury-gold">MENU</span>
+        <div className="my-6 h-px bg-luxury-border" />
+        <span className="mb-3 ml-2 block text-[9px] font-semibold tracking-[3px] text-luxury-gold">
+          MENU
+        </span>
+      </div>
 
-      <nav className="flex flex-col gap-2">
+      {/* Only this section scrolls */}
+      <nav className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain pb-4 pr-1 [scrollbar-width:thin] [scrollbar-color:#C5A46D_transparent]">
         {links.map(({ name, path, icon: Icon, showBadge }) => (
           <NavLink
             key={path}
@@ -177,13 +180,14 @@ function SidebarContent({ onClose, mobile = false }) {
         </NavLink>
       </nav>
 
-      <div className="mt-auto">
+      {/* Fixed bottom section */}
+      <div className="mt-auto shrink-0 border-t border-luxury-border pt-4">
         {user && profile?.role === "admin" && (
           <NavLink
             to="/admin"
             onClick={onClose}
             className={({ isActive }) =>
-              `mb-7 flex items-center gap-3 border border-luxury-border px-3 py-3.5 text-sm transition ${
+              `mb-4 flex items-center gap-3 border border-luxury-border px-3 py-3 text-sm transition ${
                 isActive
                   ? "bg-luxury-gold/10 text-luxury-gold"
                   : "text-luxury-muted hover:border-luxury-gold hover:text-luxury-gold"
@@ -195,9 +199,9 @@ function SidebarContent({ onClose, mobile = false }) {
           </NavLink>
         )}
 
-        <div className="mb-7 border border-luxury-border bg-luxury-card p-4">
+        <div className="mb-4 border border-luxury-border bg-luxury-card p-3">
           <span className="text-[9px] tracking-[2px] text-luxury-gold">THE ART OF GIVING</span>
-          <p className="my-3 text-xs leading-6 text-luxury-muted">
+          <p className="my-2 text-xs leading-5 text-luxury-muted">
             Find a beautiful gift for someone special.
           </p>
           <Link to="/shop" onClick={onClose} className="text-[11px] text-luxury-gold hover:text-luxury-goldLight">
@@ -219,7 +223,7 @@ function SidebarContent({ onClose, mobile = false }) {
             type="button"
             onClick={handleLogout}
             disabled={loggingOut}
-            className="mt-6 flex w-full items-center gap-3 border-t border-luxury-border pt-5 text-sm text-luxury-muted transition hover:text-red-400 disabled:opacity-50"
+            className="mt-4 flex w-full items-center gap-3 border-t border-luxury-border pt-4 text-sm text-luxury-muted transition hover:text-red-400 disabled:opacity-50"
           >
             <LogOut size={18} />
             {loggingOut ? "Logging out..." : "Logout"}
@@ -228,14 +232,14 @@ function SidebarContent({ onClose, mobile = false }) {
           <Link
             to="/login"
             onClick={onClose}
-            className="mt-6 flex w-full items-center justify-center gap-3 border border-luxury-gold bg-luxury-gold px-4 py-3.5 text-xs font-semibold uppercase tracking-[2px] text-luxury-bg transition hover:bg-transparent hover:text-luxury-gold"
+            className="mt-4 flex w-full items-center justify-center gap-3 border border-luxury-gold bg-luxury-gold px-4 py-3 text-xs font-semibold uppercase tracking-[2px] text-luxury-bg transition hover:bg-transparent hover:text-luxury-gold"
           >
             <LogIn size={17} />
             Sign In / Register
           </Link>
         )}
 
-        <p className="mt-6 text-[9px] tracking-wider text-luxury-muted/60">
+        <p className="mt-3 text-[9px] tracking-wider text-luxury-muted/60">
           © {new Date().getFullYear()} ANJOLA'S
         </p>
       </div>
