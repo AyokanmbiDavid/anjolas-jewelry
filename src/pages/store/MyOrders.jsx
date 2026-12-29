@@ -1,230 +1,409 @@
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { motion, AnimatePresence } from "framer-motion";
 import {
-  ArrowLeft, Package, ShoppingBag, MessageCircle, Clock, CheckCircle,
+  Star, ArrowLeft, CheckCircle, AlertCircle, X,
+  MessageSquare, Edit3, Send,
 } from "lucide-react";
-import { STORE_SETTINGS } from "../../config/store";
-import { useOrders } from "../../context/OrderContext";
+import { useAuth } from "../../context/AuthContext";
+import {
+  getMyReviewDashboard,
+  submitProductReview,
+  updateProductReview,
+} from "../../services/reviewService";
 
-const statuses = ["pending", "confirmed", "processing", "shipped", "delivered"];
+const StarPicker = ({ value, onChange, disabled = false }) => (
+  <div className="flex items-center gap-2">
+    {[1, 2, 3, 4, 5].map((star) => (
+      <button
+        key={star}
+        type="button"
+        disabled={disabled}
+        onClick={() => onChange(star)}
+        aria-label={`${star} star${star === 1 ? "" : "s"}`}
+        className="transition hover:scale-110 disabled:cursor-not-allowed"
+      >
+        <Star
+          size={27}
+          className={star <= value ? "fill-luxury-gold text-luxury-gold" : "text-luxury-muted"}
+        />
+      </button>
+    ))}
+  </div>
+);
 
-const statusLabels = {
-  pending: "Pending",
-  confirmed: "Confirmed",
-  processing: "Processing",
-  shipped: "Shipped",
-  delivered: "Delivered",
-  cancelled: "Cancelled",
-};
+export default function MyReviews() {
+  const { user } = useAuth();
+  const [items, setItems] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [selected, setSelected] = useState(null);
+  const [rating, setRating] = useState(5);
+  const [comment, setComment] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [filter, setFilter] = useState("all");
+  const [toast, setToast] = useState(null);
 
-const statusStyles = {
-  pending: "text-yellow-400 border-yellow-400/30 bg-yellow-400/10",
-  confirmed: "text-blue-400 border-blue-400/30 bg-blue-400/10",
-  processing: "text-purple-400 border-purple-400/30 bg-purple-400/10",
-  shipped: "text-orange-400 border-orange-400/30 bg-orange-400/10",
-  delivered: "text-green-400 border-green-400/30 bg-green-400/10",
-  cancelled: "text-red-400 border-red-400/30 bg-red-400/10",
-};
+  const loadReviews = useCallback(async () => {
+    if (!user?.id) {
+      setItems([]);
+      setLoading(false);
+      return;
+    }
 
-const formatPrice = (amount) =>
-  new Intl.NumberFormat("en-NG", {
-    style: "currency",
-    currency: "NGN",
-    maximumFractionDigits: 0,
-  }).format(Number(amount) || 0);
+    setLoading(true);
 
-const normalizeStatus = (status) =>
-  String(status || "pending").toLowerCase().trim();
+    try {
+      setItems(await getMyReviewDashboard(user.id));
+    } catch (error) {
+      console.error("My reviews loading error:", error);
+      setToast({
+        type: "error",
+        message: error.message || "Could not load your reviews.",
+      });
+    } finally {
+      setLoading(false);
+    }
+  }, [user?.id]);
 
-export default function MyOrders() {
-  const { orders = [] } = useOrders();
-  const [activeTab, setActiveTab] = useState("Ongoing");
+  useEffect(() => {
+    loadReviews();
+  }, [loadReviews]);
 
-  const ongoingOrders = orders.filter((order) => {
-    const status = normalizeStatus(order.status);
-    return status !== "delivered" && status !== "cancelled";
-  });
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 3500);
+    return () => clearTimeout(timer);
+  }, [toast]);
 
-  const processedOrders = orders.filter((order) => {
-    const status = normalizeStatus(order.status);
-    return status === "delivered" || status === "cancelled";
-  });
-
-  const displayedOrders =
-    activeTab === "Ongoing" ? ongoingOrders : processedOrders;
-
-  const contactSeller = (order) => {
-    const message = `Hello Anjola's Jewelry, I want to ask about my order ${order.reference}.`;
-    const url = `https://wa.me/${STORE_SETTINGS.whatsappNumber}?text=${encodeURIComponent(message)}`;
-    window.open(url, "_blank", "noopener,noreferrer");
+  const openReview = (item) => {
+    setSelected(item);
+    setRating(item.reviewed ? Number(item.review.rating) : 5);
+    setComment(item.reviewed ? item.review.comment || "" : "");
   };
 
+  const closeReview = () => {
+    if (submitting) return;
+    setSelected(null);
+    setRating(5);
+    setComment("");
+  };
+
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    if (!selected || submitting) return;
+
+    if (comment.trim().length < 3) {
+      setToast({
+        type: "error",
+        message: "Your comment must contain at least 3 characters.",
+      });
+      return;
+    }
+
+    setSubmitting(true);
+
+    try {
+      if (selected.reviewed && selected.review?.id) {
+        await updateProductReview({
+          reviewId: selected.review.id,
+          userId: user.id,
+          rating,
+          comment: comment.trim(),
+        });
+
+        setToast({
+          type: "success",
+          message: "Your review has been updated successfully.",
+        });
+      } else {
+        await submitProductReview({
+          productId: selected.productId,
+          userId: user.id,
+          rating,
+          comment: comment.trim(),
+        });
+
+        setToast({
+          type: "success",
+          message: "Your review has been submitted. Thank you!",
+        });
+      }
+
+      setSelected(null);
+      await loadReviews();
+    } catch (error) {
+      setToast({
+        type: "error",
+        message: error.message || "Could not save your review.",
+      });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const visibleItems = items.filter((item) => {
+    if (filter === "reviewed") return item.reviewed;
+    if (filter === "pending") return !item.reviewed;
+    return true;
+  });
+
   return (
-    <div className="min-h-screen bg-luxury-bg px-4 py-10 text-luxury-cream sm:px-8 lg:px-12">
-      <div className="mx-auto max-w-6xl">
-        <Link to="/account" className="mb-8 inline-flex items-center gap-2 text-sm text-luxury-muted transition hover:text-luxury-gold">
-          <ArrowLeft size={16} /> Back to My Account
+    <main className="min-h-screen bg-luxury-bg px-4 py-8 text-luxury-cream sm:px-8 lg:px-12">
+      <AnimatePresence>
+        {toast && (
+          <motion.div
+            initial={{ opacity: 0, y: -12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -12 }}
+            className="fixed right-4 top-4 z-[150] flex max-w-sm items-center gap-3 border border-luxury-border bg-luxury-card p-4 shadow-xl"
+          >
+            {toast.type === "error"
+              ? <AlertCircle size={19} className="shrink-0 text-red-400" />
+              : <CheckCircle size={19} className="shrink-0 text-luxury-gold" />}
+            <p className="flex-1 text-xs">{toast.message}</p>
+            <button type="button" onClick={() => setToast(null)} aria-label="Close">
+              <X size={15} className="text-luxury-muted" />
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <div className="mx-auto max-w-5xl">
+        <Link
+          to="/my-orders"
+          className="mb-8 inline-flex items-center gap-2 text-xs uppercase tracking-widest text-luxury-muted hover:text-luxury-gold"
+        >
+          <ArrowLeft size={16} /> My orders
         </Link>
 
-        <div className="mb-10 border-b border-luxury-gold/20 pb-8">
-          <p className="mb-3 text-xs uppercase tracking-[4px] text-luxury-gold">
-            Your Shopping History
+        <div className="mb-8 border-b border-luxury-border pb-7">
+          <p className="text-[10px] font-semibold uppercase tracking-[3px] text-luxury-gold">
+            Your experience matters
           </p>
-          <h1 className="font-serif text-4xl sm:text-5xl">My Orders</h1>
-          <p className="mt-4 max-w-xl text-sm leading-7 text-luxury-muted">
-            View your purchases and track your orders from Anjola's Jewelry.
+          <h1 className="mt-3 font-display text-3xl sm:text-4xl">My Reviews</h1>
+          <p className="mt-3 max-w-xl text-sm leading-7 text-luxury-muted">
+            Share your experience with pieces you have received. You can edit
+            your review whenever you want, but each product can only have one
+            review from you.
           </p>
         </div>
 
-        <div className="mb-8 grid grid-cols-2 gap-4 sm:max-w-md">
-          <div className="border border-luxury-gold/20 bg-luxury-surface p-5">
-            <Package size={22} className="mb-3 text-luxury-gold" />
-            <p className="text-2xl font-semibold">{orders.length}</p>
-            <p className="mt-1 text-xs text-luxury-muted">Total Orders</p>
-          </div>
-          <div className="border border-luxury-gold/20 bg-luxury-surface p-5">
-            <Clock size={22} className="mb-3 text-luxury-gold" />
-            <p className="text-2xl font-semibold">{ongoingOrders.length}</p>
-            <p className="mt-1 text-xs text-luxury-muted">Ongoing Orders</p>
-          </div>
-        </div>
-
-        <div className="mb-6 flex border-b border-luxury-gold/20">
-          {["Ongoing", "Processed"].map((tab) => (
+        <div className="mb-6 flex flex-wrap gap-2 border-b border-luxury-border pb-4">
+          {[
+            { value: "all", label: "All products" },
+            { value: "pending", label: "Awaiting review" },
+            { value: "reviewed", label: "Reviewed" },
+          ].map((tab) => (
             <button
-              key={tab}
+              key={tab.value}
               type="button"
-              onClick={() => setActiveTab(tab)}
-              className={`border-b-2 px-5 py-3 text-sm ${
-                activeTab === tab
-                  ? "border-luxury-gold text-luxury-gold"
-                  : "border-transparent text-luxury-muted"
+              onClick={() => setFilter(tab.value)}
+              className={`border px-4 py-2.5 text-[10px] font-semibold uppercase tracking-wider transition ${
+                filter === tab.value
+                  ? "border-luxury-gold bg-luxury-gold text-luxury-bg"
+                  : "border-luxury-border text-luxury-muted hover:border-luxury-gold hover:text-luxury-gold"
               }`}
             >
-              {tab} ({tab === "Ongoing" ? ongoingOrders.length : processedOrders.length})
+              {tab.label}
             </button>
           ))}
         </div>
 
-        {displayedOrders.length === 0 ? (
-          <div className="border border-luxury-gold/20 bg-luxury-surface px-6 py-16 text-center">
-            <ShoppingBag size={42} className="mx-auto mb-5 text-luxury-gold" />
-            <h2 className="font-serif text-2xl">No {activeTab} Orders</h2>
-            <p className="mx-auto mt-3 max-w-sm text-sm leading-7 text-luxury-muted">
-              {activeTab === "Ongoing"
-                ? "Your active orders will appear here."
-                : "Your delivered and cancelled orders will appear here."}
-            </p>
-            <Link to="/shop" className="mt-8 inline-flex border border-luxury-gold bg-luxury-gold px-8 py-3 text-xs font-semibold uppercase tracking-widest text-luxury-bg transition hover:bg-luxury-goldLight">
-              Start Shopping
-            </Link>
+        {loading ? (
+          <div className="py-20 text-center text-xs uppercase tracking-widest text-luxury-gold">
+            Loading your products...
           </div>
-        ) : (
-          <div className="space-y-5">
-            {displayedOrders.map((order, index) => {
-              const status = normalizeStatus(order.status);
-              const currentStep = statuses.indexOf(status);
-              const isCancelled = status === "cancelled";
-              const displayStatus = statusLabels[status] || statusLabels.pending;
+        ) : visibleItems.length ? (
+          <div className="divide-y divide-luxury-border">
+            {visibleItems.map((item) => (
+              <div key={item.productId} className="flex gap-4 py-5 sm:gap-6">
+                <img
+                  src={item.product.image || ""}
+                  alt={item.product.name}
+                  className="h-24 w-20 shrink-0 border border-luxury-border bg-luxury-card object-cover sm:h-28 sm:w-24"
+                />
 
-              return (
-                <div
-                  key={order.reference || index}
-                  className="border border-luxury-gold/20 bg-luxury-surface p-5 transition hover:border-luxury-gold/50 sm:p-7"
-                >
-                  <div className="flex flex-col justify-between gap-5 border-b border-luxury-gold/10 pb-5 sm:flex-row sm:items-center">
-                    <div>
-                      <p className="text-xs uppercase tracking-widest text-luxury-muted">Order Reference</p>
-                      <h3 className="mt-2 text-lg font-semibold text-luxury-gold">
-                        {order.reference || "Order reference unavailable"}
-                      </h3>
-                      <p className="mt-2 text-xs text-luxury-muted">
-                        {order.date
-                          ? new Date(order.date).toLocaleDateString("en-NG", {
-                              day: "numeric",
-                              month: "long",
-                              year: "numeric",
-                            })
-                          : "Date unavailable"}
+                <div className="min-w-0 flex-1">
+                  <h2 className="font-display text-base sm:text-lg">
+                    {item.product.name}
+                  </h2>
+
+                  {item.reviewed ? (
+                    <>
+                      <div className="mt-2 flex items-center gap-1">
+                        {[1, 2, 3, 4, 5].map((star) => (
+                          <Star
+                            key={star}
+                            size={14}
+                            className={star <= Number(item.review.rating)
+                              ? "fill-luxury-gold text-luxury-gold"
+                              : "text-luxury-muted"}
+                          />
+                        ))}
+                        <span className="ml-2 text-[10px] text-luxury-muted">
+                          Reviewed
+                        </span>
+                      </div>
+
+                      <p className="mt-2 line-clamp-2 text-xs leading-6 text-luxury-muted">
+                        {item.review.comment}
                       </p>
-                    </div>
-                    <span className={`inline-flex w-fit items-center gap-2 border px-4 py-2 text-xs uppercase tracking-wider ${statusStyles[status] || statusStyles.pending}`}>
-                      {status === "delivered" ? <CheckCircle size={14} /> : <Clock size={14} />}
-                      {displayStatus}
-                    </span>
-                  </div>
 
-                  <div className="space-y-4 py-6">
-                    {(order.items || []).map((item, itemIndex) => (
-                      <div key={item.productId || item.id || itemIndex} className="flex items-center justify-between gap-4">
-                        <div className="min-w-0">
-                          <p className="truncate text-sm">{item.name || item.title || "Jewelry item"}</p>
-                          <p className="mt-1 text-xs text-luxury-muted">
-                            Quantity: {item.quantity || 1}
+                      {item.review.adminReply && (
+                        <div className="mt-3 border-l-2 border-luxury-gold bg-luxury-card px-3 py-2">
+                          <p className="text-[10px] font-semibold uppercase tracking-wider text-luxury-gold">
+                            Anjola's Jewelry replied
+                          </p>
+                          <p className="mt-1 text-xs leading-5 text-luxury-muted">
+                            {item.review.adminReply}
                           </p>
                         </div>
-                        <p className="shrink-0 text-sm">
-                          {formatPrice((item.price || 0) * (item.quantity || 1))}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-
-                  <div className="border-t border-luxury-gold/10 py-6">
-                    <p className="mb-5 text-xs uppercase tracking-widest text-luxury-muted">
-                      {isCancelled ? "Order Cancelled" : "Order Progress"}
+                      )}
+                    </>
+                  ) : (
+                    <p className="mt-2 text-xs text-luxury-muted">
+                      Your order has been received. You can now review this product.
                     </p>
-                    {isCancelled ? (
-                      <p className="border border-red-400/20 bg-red-400/5 p-4 text-sm text-red-400">
-                        This order has been cancelled.
-                      </p>
+                  )}
+
+                  <div className="mt-3">
+                    {item.reviewed ? (
+                      <button
+                        type="button"
+                        onClick={() => openReview(item)}
+                        className="inline-flex items-center gap-2 border border-luxury-gold px-4 py-2.5 text-[10px] font-semibold uppercase tracking-wider text-luxury-gold transition hover:bg-luxury-gold hover:text-luxury-bg"
+                      >
+                        <Edit3 size={14} />
+                        Edit review
+                      </button>
                     ) : (
-                      <div className="grid grid-cols-5 gap-2">
-                        {statuses.map((step, stepIndex) => {
-                          const completed = currentStep >= stepIndex;
-                          return (
-                            <div key={step} className="text-center">
-                              <div className={`mx-auto flex h-8 w-8 items-center justify-center border ${
-                                completed
-                                  ? "border-luxury-gold bg-luxury-gold text-luxury-bg"
-                                  : "border-luxury-muted/30 text-luxury-muted"
-                              }`}>
-                                {completed ? <CheckCircle size={16} /> : <Clock size={16} />}
-                              </div>
-                              <p className={`mt-2 text-[10px] sm:text-xs ${
-                                completed ? "text-luxury-gold" : "text-luxury-muted"
-                              }`}>
-                                {statusLabels[step]}
-                              </p>
-                            </div>
-                          );
-                        })}
-                      </div>
+                      <button
+                        type="button"
+                        onClick={() => openReview(item)}
+                        className="inline-flex items-center gap-2 border border-luxury-gold bg-luxury-gold px-4 py-2.5 text-[10px] font-semibold uppercase tracking-wider text-luxury-bg transition hover:bg-transparent hover:text-luxury-gold"
+                      >
+                        <MessageSquare size={14} />
+                        Write a review
+                      </button>
                     )}
                   </div>
-
-                  <div className="flex flex-col justify-between gap-4 border-t border-luxury-gold/10 pt-5 sm:flex-row sm:items-center">
-                    <div>
-                      <p className="text-xs text-luxury-muted">Order Total</p>
-                      <p className="mt-1 text-xl font-semibold text-luxury-gold">
-                        {formatPrice(order.total)}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => contactSeller(order)}
-                      className="inline-flex items-center justify-center gap-2 border border-luxury-gold/40 px-5 py-3 text-xs uppercase tracking-widest text-luxury-cream transition hover:border-luxury-gold hover:bg-luxury-gold hover:text-luxury-bg"
-                    >
-                      <MessageCircle size={16} /> Ask About Order
-                    </button>
-                  </div>
                 </div>
-              );
-            })}
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="border border-luxury-border px-5 py-16 text-center">
+            <MessageSquare size={30} className="mx-auto text-luxury-gold" />
+            <h2 className="mt-4 font-display text-xl">No products here yet</h2>
+            <p className="mt-2 text-xs leading-6 text-luxury-muted">
+              Products from orders marked Received will appear here when they
+              become eligible for reviews.
+            </p>
+            <Link
+              to="/my-orders"
+              className="mt-5 inline-block text-xs font-semibold uppercase tracking-widest text-luxury-gold"
+            >
+              View my orders
+            </Link>
           </div>
         )}
       </div>
-    </div>
+
+      <AnimatePresence>
+        {selected && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[120] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+            onClick={closeReview}
+          >
+            <motion.form
+              initial={{ opacity: 0, y: 15 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 15 }}
+              onSubmit={handleSubmit}
+              onClick={(event) => event.stopPropagation()}
+              className="max-h-[90vh] w-full max-w-lg overflow-y-auto border border-luxury-border bg-luxury-card p-5 sm:p-7"
+            >
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <p className="text-[9px] font-semibold uppercase tracking-[2px] text-luxury-gold">
+                    Verified purchase review
+                  </p>
+                  <h2 className="mt-2 font-display text-2xl">
+                    {selected.product.name}
+                  </h2>
+                  <p className="mt-1 text-xs text-luxury-muted">
+                    {selected.reviewed ? "Edit your existing review" : "Share your experience"}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={closeReview}
+                  aria-label="Close review form"
+                >
+                  <X size={20} className="text-luxury-muted" />
+                </button>
+              </div>
+
+              <div className="mt-7">
+                <label className="mb-3 block text-[10px] font-semibold uppercase tracking-widest text-luxury-muted">
+                  Your star rating
+                </label>
+                <StarPicker
+                  value={rating}
+                  onChange={setRating}
+                  disabled={submitting}
+                />
+                <p className="mt-2 text-xs text-luxury-gold">
+                  {["", "Poor", "Fair", "Good", "Very good", "Excellent"][rating]}
+                </p>
+              </div>
+
+              <div className="mt-6">
+                <label
+                  htmlFor="review-comment"
+                  className="mb-2 block text-[10px] font-semibold uppercase tracking-widest text-luxury-muted"
+                >
+                  Your comment
+                </label>
+                <textarea
+                  id="review-comment"
+                  value={comment}
+                  onChange={(event) => setComment(event.target.value)}
+                  rows={5}
+                  minLength={3}
+                  maxLength={1000}
+                  required
+                  disabled={submitting}
+                  placeholder="Tell us what you think about this piece..."
+                  className="w-full resize-y border border-luxury-border bg-luxury-bg p-4 text-sm text-luxury-cream outline-none placeholder:text-luxury-muted focus:border-luxury-gold disabled:opacity-50"
+                />
+                <p className="mt-1 text-right text-[10px] text-luxury-muted">
+                  {comment.length}/1000
+                </p>
+              </div>
+
+              <button
+                type="submit"
+                disabled={submitting || comment.trim().length < 3}
+                className="mt-6 flex w-full items-center justify-center gap-2 border border-luxury-gold bg-luxury-gold px-5 py-4 text-xs font-semibold uppercase tracking-widest text-luxury-bg transition hover:bg-transparent hover:text-luxury-gold disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {selected.reviewed ? <Edit3 size={16} /> : <Send size={16} />}
+                {submitting
+                  ? "Saving..."
+                  : selected.reviewed
+                    ? "Update review"
+                    : "Submit review"}
+              </button>
+            </motion.form>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </main>
   );
 }

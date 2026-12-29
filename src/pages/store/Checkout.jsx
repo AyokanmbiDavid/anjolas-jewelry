@@ -1,8 +1,10 @@
-
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowLeft, Check, ChevronRight, MapPin, MessageCircle, Package, ShoppingBag, Truck, X, AlertCircle } from "lucide-react";
+import {
+  ArrowLeft, Check, ChevronRight, MapPin, MessageCircle,
+  Package, ShoppingBag, Truck, X, AlertCircle
+} from "lucide-react";
 import { useProducts } from "../../context/ProductContext";
 import { useCart } from "../../context/CartContext";
 import { useOrders } from "../../context/OrderContext";
@@ -11,10 +13,22 @@ import { supabase } from "../../services/supabaseClient";
 
 const money = (value) => `₦${Number(value || 0).toLocaleString("en-NG")}`;
 
+const getItemName = (item) =>
+  item.product_name || item.productName || item.name ||
+  item.title || item.product?.name || "Product";
+
+const getItemPrice = (item) =>
+  Number(item.unit_price ?? item.unitPrice ?? item.price ?? item.product?.price ?? 0);
+
+const getItemQuantity = (item) => Math.max(1, Number(item.quantity || 1));
+
+const getItemProductId = (item) =>
+  item.product_id || item.productId || item.product?.id || "";
+
 export default function Checkout() {
   const navigate = useNavigate();
-  const { products, loadingProducts } = useProducts();
-  const { cart, clearCart, cartLoading } = useCart();
+  const { products = [], loadingProducts } = useProducts();
+  const { cart = [], clearCart, cartLoading } = useCart();
   const { addOrder } = useOrders();
   const { user, profile } = useAuth();
 
@@ -27,26 +41,36 @@ export default function Checkout() {
   const [placingOrder, setPlacingOrder] = useState(false);
   const [toast, setToast] = useState(null);
 
-  const items = useMemo(() => {
-    return (cart || []).map((cartItem) => {
-      const product = products.find((p) => p.id === cartItem.productId);
-      return product ? { ...product, quantity: Number(cartItem.quantity || 1) } : null;
-    }).filter(Boolean);
-  }, [cart, products]);
-
-  const subtotal = items.reduce((sum, item) => sum + Number(item.price || 0) * item.quantity, 0);
-  const savings = items.reduce((sum, item) => {
-    const compare = Number(item.compareAtPrice || 0);
-    return sum + (compare > Number(item.price || 0) ? (compare - Number(item.price)) * item.quantity : 0);
-  }, 0);
-
-  const fullName = profile?.full_name || [profile?.first_name, profile?.last_name].filter(Boolean).join(" ") || user?.user_metadata?.full_name || "";
-  const email = user?.email || "";
-
   const notify = (message, type = "success") => {
     setToast({ message, type });
-    window.setTimeout(() => setToast(null), 3500);
+    window.clearTimeout(notify.timer);
+    notify.timer = window.setTimeout(() => setToast(null), 3500);
   };
+
+  useEffect(() => () => window.clearTimeout(notify.timer), []);
+
+  const items = useMemo(() => cart.map((cartItem) => {
+    const product = products.find(
+      (item) => String(item.id) === String(cartItem.productId)
+    );
+    return product ? { ...product, quantity: Number(cartItem.quantity || 1) } : null;
+  }).filter(Boolean), [cart, products]);
+
+  const subtotal = items.reduce(
+    (sum, item) => sum + Number(item.price || 0) * item.quantity, 0
+  );
+
+  const savings = items.reduce((sum, item) => {
+    const compare = Number(item.compareAtPrice || 0);
+    const price = Number(item.price || 0);
+    return sum + (compare > price ? (compare - price) * item.quantity : 0);
+  }, 0);
+
+  const fullName = profile?.full_name ||
+    [profile?.first_name, profile?.last_name].filter(Boolean).join(" ") ||
+    user?.user_metadata?.full_name || "";
+
+  const email = user?.email || "";
 
   useEffect(() => {
     let mounted = true;
@@ -58,6 +82,7 @@ export default function Checkout() {
       }
 
       setAddressesLoading(true);
+
       try {
         const { data, error } = await supabase
           .from("addresses")
@@ -69,9 +94,10 @@ export default function Checkout() {
         if (error) throw error;
 
         if (mounted) {
-          setAddresses(data || []);
-          const defaultAddress = (data || []).find((address) => address.is_default) || data?.[0];
-          if (defaultAddress) setSelectedAddress(defaultAddress.id);
+          const savedAddresses = data || [];
+          setAddresses(savedAddresses);
+          const defaultAddress = savedAddresses.find((item) => item.is_default) || savedAddresses[0];
+          setSelectedAddress(defaultAddress?.id || "");
         }
       } catch (error) {
         console.error("Address loading error:", error);
@@ -90,6 +116,7 @@ export default function Checkout() {
 
     const loadSellerNumber = async () => {
       setSellerNumberLoading(true);
+
       try {
         const { data, error } = await supabase
           .from("store_settings")
@@ -118,23 +145,78 @@ export default function Checkout() {
   }, []);
 
   const address = addresses.find((item) => item.id === selectedAddress);
+
   const phone = profile?.phone || address?.phone || user?.user_metadata?.phone || "";
 
   const addressText = (item) => {
     if (!item) return "";
     return [
-      item.address_line1,
-      item.address_line2,
-      item.city,
-      item.state,
-      item.postal_code,
-      item.country
+      item.address_line1, item.address_line2, item.city,
+      item.state, item.postal_code, item.country
     ].filter(Boolean).join(", ");
   };
 
-  const hasStockIssue = items.some((item) => Number(item.stock || 0) < item.quantity || !item.isActive);
+  const hasStockIssue = items.some(
+    (item) => Number(item.stock || 0) < item.quantity || !item.isActive
+  );
+
+  const buildOrderMessage = (order, reference) => {
+    const databaseItems = Array.isArray(order.items) ? order.items : [];
+
+    const orderItems = databaseItems.length
+      ? databaseItems.map((orderItem, index) => {
+          const productId = getItemProductId(orderItem);
+          const matchingCartItem = items.find(
+            (item) => String(item.id) === String(productId)
+          ) || items[index];
+
+          return {
+            name: getItemName(orderItem) !== "Product"
+              ? getItemName(orderItem)
+              : matchingCartItem?.name || "Product",
+            price: getItemPrice(orderItem) || Number(matchingCartItem?.price || 0),
+            quantity: getItemQuantity(orderItem)
+          };
+        })
+      : items.map((item) => ({
+          name: item.name || "Product",
+          price: Number(item.price || 0),
+          quantity: Number(item.quantity || 1)
+        }));
+
+    const orderReference = order.reference || order.order_number || reference;
+    const orderSubtotal = Number(order.subtotal ?? subtotal);
+    const deliveryFee = Number(order.delivery_fee ?? 0);
+    const orderTotal = Number(order.total ?? orderSubtotal + deliveryFee);
+
+    return [
+      "Hello Anjola's Jewelry,",
+      "",
+      "I have placed an order on your website.",
+      `Order reference: ${orderReference}`,
+      "",
+      "ORDER DETAILS",
+      ...orderItems.map((item) =>
+        `${item.name} x ${item.quantity} — ${money(item.price * item.quantity)}`
+      ),
+      "",
+      `Subtotal: ${money(orderSubtotal)}`,
+      `Delivery fee: ${deliveryFee ? money(deliveryFee) : "To be confirmed"}`,
+      `Total: ${money(orderTotal)}`,
+      "",
+      "DELIVERY DETAILS",
+      `Name: ${fullName}`,
+      `Phone: ${phone}`,
+      `Email: ${email}`,
+      `Address: ${addressText(address)}`,
+      "",
+      "Please confirm my order and provide payment instructions. Thank you."
+    ].join("\n");
+  };
 
   const placeOrder = async () => {
+    if (placingOrder) return;
+
     if (!user) {
       notify("Please log in to continue.", "error");
       navigate("/login");
@@ -176,46 +258,33 @@ export default function Checkout() {
         fullName,
         email,
         phone,
+        customerName: fullName,
+        customerEmail: email,
+        customerPhone: phone,
         address: addressText(address),
+        deliveryAddress: addressText(address),
         city: address.city || "",
+        deliveryCity: address.city || "",
         state: address.state || "",
+        deliveryState: address.state || "",
         deliveryNote: ""
       });
 
       if (!order) throw new Error("The order could not be created.");
 
-      await clearCart();
-
-      const orderItems = order.items?.length ? order.items : items;
-      const orderTotal = Number(order.total ?? subtotal);
-
-      const orderMessage = [
-        "Hello Anjola's Jewelry,",
-        "",
-        "I have placed an order on your website.",
-        `Order reference: ${order.reference || reference}`,
-        "",
-        "ORDER DETAILS",
-        ...orderItems.map((item) => `${item.name || item.title} x ${item.quantity} — ${money(Number(item.price || 0) * Number(item.quantity || 1))}`),
-        "",
-        `Subtotal: ${money(order.subtotal ?? subtotal)}`,
-        `Total: ${money(orderTotal)}`,
-        "",
-        "DELIVERY DETAILS",
-        `Name: ${fullName}`,
-        `Phone: ${phone}`,
-        `Email: ${email}`,
-        `Address: ${addressText(address)}`,
-        "",
-        "Please confirm my order and provide payment instructions. Thank you."
-      ].join("\n");
-
+      const orderMessage = buildOrderMessage(order, reference);
       const whatsappUrl = `https://wa.me/${sellerWhatsApp}?text=${encodeURIComponent(orderMessage)}`;
-      window.location.href = whatsappUrl;
+
+      try {
+        await clearCart();
+      } catch (cartError) {
+        console.error("Cart refresh after order error:", cartError);
+      }
+
+      window.location.assign(whatsappUrl);
     } catch (error) {
       console.error("Checkout error:", error);
       notify(error?.message || "Something went wrong while placing your order.", "error");
-    } finally {
       setPlacingOrder(false);
       setShowConfirmation(false);
     }
@@ -226,7 +295,7 @@ export default function Checkout() {
       <main className="flex min-h-screen items-center justify-center bg-luxury-bg text-luxury-gold">
         <div className="text-center">
           <div className="mx-auto h-9 w-9 animate-spin border-2 border-luxury-gold/20 border-t-luxury-gold" />
-          <p className="mt-4 text-xs uppercase tracking-[0.25em]">Loading your checkout...</p>
+          <p className="mt-4 text-xs uppercase tracking-widest">Loading your checkout...</p>
         </div>
       </main>
     );
@@ -235,140 +304,201 @@ export default function Checkout() {
   if (!items.length) {
     return (
       <main className="flex min-h-screen flex-col items-center justify-center bg-luxury-bg px-5 text-luxury-cream">
-        <ShoppingBag size={42} className="mb-5 text-luxury-gold" />
-        <h1 className="font-serif text-3xl">Your bag is empty</h1>
+        <ShoppingBag size={38} className="mb-4 text-luxury-gold" />
+        <h1 className="font-display text-3xl">Your bag is empty</h1>
         <p className="mt-3 text-sm text-luxury-muted">Add something beautiful before checking out.</p>
-        <Link to="/shop" className="mt-8 border border-luxury-gold px-8 py-3 text-xs uppercase tracking-[0.2em] text-luxury-gold transition hover:bg-luxury-gold hover:text-black">
+        <Link
+          to="/shop"
+          className="mt-7 border border-luxury-gold px-6 py-3 text-xs uppercase tracking-widest text-luxury-gold transition hover:bg-luxury-gold hover:text-black"
+        >
           Continue Shopping
         </Link>
       </main>
     );
   }
 
+  const requirements = [
+    ["Delivery address", !!address],
+    ["Customer name", !!fullName],
+    ["Phone number", !!phone],
+    ["Email address", !!email],
+    ["Store WhatsApp number", !!sellerWhatsApp],
+    ["Address loading complete", !addressesLoading],
+    ["WhatsApp loading complete", !sellerNumberLoading],
+    ["Stock available", !hasStockIssue]
+  ];
+
+  const canPlaceOrder = !!address && !!fullName && !!phone && !!email &&
+    !!sellerWhatsApp && !addressesLoading && !sellerNumberLoading &&
+    !hasStockIssue && !placingOrder;
+
   return (
-    <main className="min-h-screen bg-luxury-bg px-4 py-10 text-luxury-cream sm:px-8">
+    <main className="min-h-screen bg-luxury-bg px-4 py-7 text-luxury-cream sm:px-7 lg:px-10">
       <div className="mx-auto max-w-6xl">
-        <Link to="/cart" className="mb-8 inline-flex items-center gap-2 text-xs uppercase tracking-[0.18em] text-luxury-muted transition hover:text-luxury-gold">
-          <ArrowLeft size={15} /> Back to bag
+        <Link
+          to="/cart"
+          className="inline-flex items-center gap-2 text-[10px] uppercase tracking-widest text-luxury-muted transition hover:text-luxury-gold"
+        >
+          <ArrowLeft size={14} /> Back to bag
         </Link>
 
-        <div className="mb-10">
-          <p className="text-xs uppercase tracking-[0.3em] text-luxury-gold">Anjola's Jewelry</p>
-          <h1 className="mt-3 font-serif text-4xl sm:text-5xl">Checkout</h1>
-          <p className="mt-3 text-sm text-luxury-muted">Review your order and confirm your delivery details.</p>
+        <div className="mb-7 mt-7 border-b border-luxury-border pb-5">
+          <p className="text-[10px] uppercase tracking-[0.25em] text-luxury-gold">
+            Anjola's Jewelry
+          </p>
+          <h1 className="mt-2 font-display text-3xl sm:text-4xl">Checkout</h1>
+          <p className="mt-2 text-xs text-luxury-muted">
+            Review your order and confirm your delivery details.
+          </p>
         </div>
 
-        <div className="grid gap-10 lg:grid-cols-[1.4fr_0.8fr]">
-          <section className="space-y-8">
-            <div className="border border-luxury-gold/20 bg-luxury-card p-5 sm:p-7">
-              <div className="mb-6 flex items-center gap-3">
-                <Package className="text-luxury-gold" size={20} />
-                <h2 className="font-serif text-2xl">Contact Information</h2>
+        <div className="grid items-start gap-6 lg:grid-cols-[1fr_320px]">
+          <section className="space-y-5">
+            <div className="border border-luxury-border bg-luxury-card p-4 sm:p-5">
+              <div className="mb-4 flex items-center gap-2">
+                <Package size={17} className="text-luxury-gold" />
+                <h2 className="font-display text-xl">Contact Information</h2>
               </div>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <p className="mb-2 text-[10px] uppercase tracking-[0.2em] text-luxury-muted">Full name</p>
-                  <div className="border border-luxury-gold/20 bg-luxury-bg px-4 py-3 text-sm">{fullName || "Not provided"}</div>
-                </div>
-                <div>
-                  <p className="mb-2 text-[10px] uppercase tracking-[0.2em] text-luxury-muted">Phone number</p>
-                  <div className="border border-luxury-gold/20 bg-luxury-bg px-4 py-3 text-sm">{phone || "Not provided"}</div>
-                </div>
-                <div className="sm:col-span-2">
-                  <p className="mb-2 text-[10px] uppercase tracking-[0.2em] text-luxury-muted">Email address</p>
-                  <div className="border border-luxury-gold/20 bg-luxury-bg px-4 py-3 text-sm">{email || "Not provided"}</div>
-                </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                {[
+                  ["Full name", fullName],
+                  ["Phone number", phone],
+                  ["Email address", email]
+                ].map(([label, value]) => (
+                  <div key={label} className="border border-luxury-border bg-luxury-bg p-3">
+                    <p className="text-[9px] uppercase tracking-widest text-luxury-muted">{label}</p>
+                    <p className="mt-1 break-words text-xs">{value || "Not provided"}</p>
+                  </div>
+                ))}
               </div>
+
               {(!fullName || !phone || !email) && (
-                <p className="mt-4 text-xs text-red-400">Complete your profile contact details before placing your order.</p>
+                <p className="mt-3 text-xs text-red-400">
+                  Complete your profile contact details before placing your order.
+                </p>
               )}
             </div>
 
-            <div className="border border-luxury-gold/20 bg-luxury-card p-5 sm:p-7">
-              <div className="mb-6 flex items-center gap-3">
-                <MapPin className="text-luxury-gold" size={20} />
-                <h2 className="font-serif text-2xl">Delivery Address</h2>
+            <div className="border border-luxury-border bg-luxury-card p-4 sm:p-5">
+              <div className="mb-4 flex items-center gap-2">
+                <MapPin size={17} className="text-luxury-gold" />
+                <h2 className="font-display text-xl">Delivery Address</h2>
               </div>
 
               {addressesLoading ? (
-                <p className="text-sm text-luxury-muted">Loading your saved addresses...</p>
+                <p className="text-xs text-luxury-muted">Loading your saved addresses...</p>
               ) : addresses.length ? (
-                <div className="space-y-3">
+                <div className="grid gap-2 sm:grid-cols-2">
                   {addresses.map((item) => (
                     <button
                       key={item.id}
                       type="button"
                       onClick={() => setSelectedAddress(item.id)}
-                      className={`w-full border p-4 text-left transition ${selectedAddress === item.id ? "border-luxury-gold bg-luxury-gold/5" : "border-luxury-gold/20 hover:border-luxury-gold/50"}`}
+                      className={`border p-3 text-left transition ${
+                        selectedAddress === item.id
+                          ? "border-luxury-gold bg-luxury-gold/5"
+                          : "border-luxury-border hover:border-luxury-gold/50"
+                      }`}
                     >
-                      <div className="flex items-start justify-between gap-4">
+                      <div className="flex items-start justify-between gap-2">
                         <div>
-                          <div className="flex items-center gap-2">
-                            <span className="text-sm font-medium">{item.label || "Delivery address"}</span>
-                            {item.is_default && <span className="text-[9px] uppercase tracking-widest text-luxury-gold">Default</span>}
-                          </div>
-                          <p className="mt-2 text-xs leading-6 text-luxury-muted">{addressText(item)}</p>
-                          {item.recipient_name && <p className="mt-1 text-xs text-luxury-muted">{item.recipient_name}</p>}
-                          {item.phone && <p className="mt-1 text-xs text-luxury-muted">{item.phone}</p>}
+                          <p className="text-xs font-medium">
+                            {item.label || "Delivery address"}
+                          </p>
+                          {item.is_default && (
+                            <span className="mt-1 inline-block text-[9px] uppercase tracking-widest text-luxury-gold">
+                              Default
+                            </span>
+                          )}
+                          <p className="mt-2 text-[10px] leading-5 text-luxury-muted">
+                            {addressText(item)}
+                          </p>
+                          {item.recipient_name && (
+                            <p className="mt-1 text-[10px] text-luxury-muted">{item.recipient_name}</p>
+                          )}
+                          {item.phone && (
+                            <p className="mt-1 text-[10px] text-luxury-muted">{item.phone}</p>
+                          )}
                         </div>
-                        <span className={`mt-1 flex h-5 w-5 shrink-0 items-center justify-center border ${selectedAddress === item.id ? "border-luxury-gold bg-luxury-gold text-black" : "border-luxury-gold/40"}`}>
-                          {selectedAddress === item.id && <Check size={13} />}
+                        <span className={`flex h-5 w-5 shrink-0 items-center justify-center border ${
+                          selectedAddress === item.id
+                            ? "border-luxury-gold bg-luxury-gold text-black"
+                            : "border-luxury-border"
+                        }`}>
+                          {selectedAddress === item.id && <Check size={12} />}
                         </span>
                       </div>
                     </button>
                   ))}
                 </div>
               ) : (
-                <div className="border border-luxury-gold/20 p-5">
-                  <p className="text-sm text-luxury-muted">You have not saved a delivery address yet.</p>
-                  <Link to="/account" className="mt-4 inline-flex items-center gap-2 text-xs uppercase tracking-widest text-luxury-gold">
-                    Add an address <ChevronRight size={14} />
+                <div className="border border-luxury-border p-4">
+                  <p className="text-xs text-luxury-muted">You have not saved a delivery address yet.</p>
+                  <Link to="/account" className="mt-3 inline-flex items-center gap-1 text-[10px] uppercase tracking-widest text-luxury-gold">
+                    Add an address <ChevronRight size={13} />
                   </Link>
                 </div>
               )}
 
               {addresses.length > 0 && (
-                <Link to="/account" className="mt-5 inline-flex items-center gap-2 text-xs uppercase tracking-widest text-luxury-gold hover:text-luxury-cream">
-                  Manage saved addresses <ChevronRight size={14} />
+                <Link
+                  to="/account"
+                  className="mt-4 inline-flex items-center gap-1 text-[10px] uppercase tracking-widest text-luxury-gold hover:text-luxury-cream"
+                >
+                  Manage saved addresses <ChevronRight size={13} />
                 </Link>
               )}
             </div>
 
-            <div className="border border-luxury-gold/20 bg-luxury-card p-5 sm:p-7">
-              <div className="mb-4 flex items-center gap-3">
-                <MessageCircle className="text-luxury-gold" size={20} />
-                <h2 className="font-serif text-2xl">Payment & Confirmation</h2>
+            <div className="border border-luxury-border bg-luxury-card p-4 sm:p-5">
+              <div className="mb-3 flex items-center gap-2">
+                <MessageCircle size={17} className="text-luxury-gold" />
+                <h2 className="font-display text-xl">Payment & Confirmation</h2>
               </div>
-              <p className="text-sm leading-7 text-luxury-muted">
-                After placing your order, WhatsApp will open with your order details. The store will confirm your order and provide payment instructions.
+              <p className="text-xs leading-6 text-luxury-muted">
+                After placing your order, WhatsApp will open with your order details.
+                The store will confirm your order and provide payment instructions.
               </p>
-              <div className="mt-5 flex items-center gap-3 border border-luxury-gold/20 p-4">
-                <Truck className="shrink-0 text-luxury-gold" size={19} />
-                <p className="text-xs leading-5 text-luxury-muted">Delivery arrangements and applicable fees will be confirmed with the store.</p>
+              <div className="mt-4 flex items-start gap-3 border border-luxury-border p-3">
+                <Truck size={17} className="shrink-0 text-luxury-gold" />
+                <p className="text-[10px] leading-5 text-luxury-muted">
+                  Delivery arrangements and applicable fees will be confirmed with the store.
+                </p>
               </div>
             </div>
           </section>
 
-          <aside className="h-fit border border-luxury-gold/20 bg-luxury-card p-5 sm:p-7">
-            <h2 className="font-serif text-2xl">Order Summary</h2>
-            <p className="mt-2 text-xs text-luxury-muted">{items.length} {items.length === 1 ? "item" : "items"} in your bag</p>
+          <aside className="border border-luxury-border bg-luxury-card p-4 sm:p-5">
+            <h2 className="font-display text-xl">Order Summary</h2>
+            <p className="mt-1 text-[10px] text-luxury-muted">
+              {items.length} {items.length === 1 ? "item" : "items"} in your bag
+            </p>
 
-            <div className="my-6 space-y-5">
+            <div className="my-4 divide-y divide-luxury-border">
               {items.map((item) => (
-                <div key={item.id} className="flex gap-4">
-                  <div className="h-20 w-16 shrink-0 overflow-hidden bg-luxury-bg">
-                    {item.image && <img src={item.image} alt={item.name} className="h-full w-full object-cover" />}
+                <div key={item.id} className="flex gap-3 py-3">
+                  <div className="h-16 w-14 shrink-0 overflow-hidden bg-luxury-bg">
+                    {(item.image || item.images?.[0]) && (
+                      <img
+                        src={item.image || item.images[0]}
+                        alt={item.name}
+                        className="h-full w-full object-cover"
+                      />
+                    )}
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm">{item.name}</p>
-                    <p className="mt-1 text-xs text-luxury-muted">Qty: {item.quantity}</p>
-                    <p className="mt-2 text-sm text-luxury-gold">{money(Number(item.price || 0) * item.quantity)}</p>
+                    <p className="line-clamp-2 text-xs">{item.name}</p>
+                    <p className="mt-1 text-[10px] text-luxury-muted">Qty: {item.quantity}</p>
+                    <p className="mt-2 text-xs text-luxury-gold">
+                      {money(Number(item.price || 0) * item.quantity)}
+                    </p>
                   </div>
                 </div>
               ))}
             </div>
 
-            <div className="space-y-3 border-t border-luxury-gold/20 pt-5 text-sm">
+            <div className="space-y-3 border-t border-luxury-border pt-4 text-xs">
               <div className="flex justify-between text-luxury-muted">
                 <span>Subtotal</span><span>{money(subtotal)}</span>
               </div>
@@ -380,48 +510,45 @@ export default function Checkout() {
               <div className="flex justify-between text-luxury-muted">
                 <span>Delivery</span><span>To be confirmed</span>
               </div>
-              <div className="flex justify-between border-t border-luxury-gold/20 pt-4 text-lg">
-                <span>Total</span><span className="font-serif text-luxury-gold">{money(subtotal)}</span>
+              <div className="flex justify-between border-t border-luxury-border pt-4 text-sm">
+                <span>Total</span>
+                <span className="font-display text-xl text-luxury-gold">{money(subtotal)}</span>
               </div>
             </div>
 
             {hasStockIssue && (
-              <div className="mt-5 flex gap-2 border border-red-500/30 bg-red-500/5 p-3 text-xs text-red-400">
-                <AlertCircle size={16} className="shrink-0" />
+              <div className="mt-4 flex gap-2 border border-red-500/30 p-3 text-[10px] text-red-400">
+                <AlertCircle size={15} className="shrink-0" />
                 One or more items are unavailable or exceed available stock.
               </div>
             )}
 
-            <div className="mt-5 space-y-2 border border-luxury-gold/20 p-4 text-xs">
-  <p className="mb-3 uppercase tracking-widest text-luxury-gold">Checkout requirements</p>
-  {[
-    ["Delivery address", !!address],
-    ["Customer name", !!fullName],
-    ["Phone number", !!phone],
-    ["Email address", !!email],
-    ["Store WhatsApp number", !!sellerWhatsApp],
-    ["Address loading complete", !addressesLoading],
-    ["WhatsApp loading complete", !sellerNumberLoading],
-    ["Stock available", !hasStockIssue]
-  ].map(([label, passed]) => (
-    <div key={label} className="flex justify-between">
-      <span className="text-luxury-muted">{label}</span>
-      <span className={passed ? "text-green-400" : "text-red-400"}>
-        {passed ? "Ready" : "Missing"}
-      </span>
-    </div>
-  ))}
-</div>
+            <div className="mt-5 border-t border-luxury-border pt-4">
+              <p className="mb-3 text-[9px] uppercase tracking-widest text-luxury-gold">
+                Checkout requirements
+              </p>
+              <div className="space-y-2">
+                {requirements.map(([label, passed]) => (
+                  <div key={label} className="flex items-center justify-between gap-2 text-[10px]">
+                    <span className="text-luxury-muted">{label}</span>
+                    <span className={passed ? "text-green-400" : "text-red-400"}>
+                      {passed ? "Ready" : "Missing"}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
 
             <button
               type="button"
               onClick={() => setShowConfirmation(true)}
-              disabled={!address || addressesLoading || sellerNumberLoading || !sellerWhatsApp || hasStockIssue || !fullName || !phone || !email}
-              className="mt-7 flex w-full items-center justify-center gap-3 bg-luxury-gold px-5 py-4 text-xs font-semibold uppercase tracking-[0.2em] text-black transition hover:bg-luxury-goldLight disabled:cursor-not-allowed disabled:opacity-40"
+              disabled={!canPlaceOrder}
+              className="mt-5 flex w-full items-center justify-center gap-2 bg-luxury-gold px-4 py-4 text-[10px] font-semibold uppercase tracking-widest text-black transition hover:bg-luxury-goldLight disabled:cursor-not-allowed disabled:opacity-40"
             >
-              Confirm Order <ChevronRight size={16} />
+              Confirm Order <ChevronRight size={14} />
             </button>
-            <p className="mt-4 text-center text-[10px] leading-5 text-luxury-muted">
+
+            <p className="mt-3 text-center text-[10px] leading-5 text-luxury-muted">
               Your order will be saved before WhatsApp opens.
             </p>
           </aside>
@@ -438,27 +565,48 @@ export default function Checkout() {
             onClick={() => !placingOrder && setShowConfirmation(false)}
           >
             <motion.div
-              initial={{ opacity: 0, y: 20 }}
+              initial={{ opacity: 0, y: 15 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 20 }}
+              exit={{ opacity: 0, y: 15 }}
               onClick={(event) => event.stopPropagation()}
-              className="w-full max-w-md border border-luxury-gold/30 bg-luxury-card p-6 sm:p-8"
+              className="w-full max-w-md border border-luxury-border bg-luxury-card p-5 sm:p-7"
             >
               <div className="flex items-center justify-between">
-                <p className="text-xs uppercase tracking-[0.25em] text-luxury-gold">Final Confirmation</p>
-                <button type="button" onClick={() => setShowConfirmation(false)} disabled={placingOrder} className="text-luxury-muted hover:text-luxury-cream">
-                  <X size={20} />
+                <p className="text-[10px] uppercase tracking-widest text-luxury-gold">
+                  Final Confirmation
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setShowConfirmation(false)}
+                  disabled={placingOrder}
+                  className="text-luxury-muted hover:text-luxury-cream"
+                >
+                  <X size={18} />
                 </button>
               </div>
-              <h3 className="mt-5 font-serif text-3xl">Place your order?</h3>
-              <p className="mt-3 text-sm leading-7 text-luxury-muted">
-                Your order total is <span className="text-luxury-gold">{money(subtotal)}</span>. Your order will be saved and your bag cleared before WhatsApp opens.
+
+              <h3 className="mt-4 font-display text-2xl">Place your order?</h3>
+              <p className="mt-3 text-xs leading-6 text-luxury-muted">
+                Your order total is{" "}
+                <span className="text-luxury-gold">{money(subtotal)}</span>.
+                Your order will be saved and your bag cleared before WhatsApp opens.
               </p>
-              <div className="mt-6 flex gap-3">
-                <button type="button" onClick={() => setShowConfirmation(false)} disabled={placingOrder} className="flex-1 border border-luxury-gold/30 px-4 py-3 text-xs uppercase tracking-widest text-luxury-cream hover:border-luxury-gold">
+
+              <div className="mt-5 flex gap-3">
+                <button
+                  type="button"
+                  onClick={() => setShowConfirmation(false)}
+                  disabled={placingOrder}
+                  className="flex-1 border border-luxury-border px-3 py-3 text-[10px] uppercase tracking-widest hover:border-luxury-gold"
+                >
                   Go Back
                 </button>
-                <button type="button" onClick={placeOrder} disabled={placingOrder} className="flex-1 bg-luxury-gold px-4 py-3 text-xs font-semibold uppercase tracking-widest text-black hover:bg-luxury-goldLight disabled:opacity-50">
+                <button
+                  type="button"
+                  onClick={placeOrder}
+                  disabled={placingOrder}
+                  className="flex-1 bg-luxury-gold px-3 py-3 text-[10px] font-semibold uppercase tracking-widest text-black hover:bg-luxury-goldLight disabled:opacity-50"
+                >
                   {placingOrder ? "Placing..." : "Place Order"}
                 </button>
               </div>
@@ -470,12 +618,18 @@ export default function Checkout() {
       <AnimatePresence>
         {toast && (
           <motion.div
-            initial={{ opacity: 0, y: 30 }}
+            initial={{ opacity: 0, y: 25 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 20 }}
-            className={`fixed bottom-5 right-5 z-[70] flex max-w-sm items-center gap-3 border px-5 py-4 text-sm shadow-xl ${toast.type === "error" ? "border-red-500/40 bg-[#241515] text-red-300" : "border-luxury-gold/40 bg-luxury-card text-luxury-cream"}`}
+            exit={{ opacity: 0, y: 15 }}
+            className={`fixed bottom-5 right-5 z-[70] flex max-w-sm items-center gap-3 border px-4 py-3 text-xs shadow-xl ${
+              toast.type === "error"
+                ? "border-red-500/40 bg-[#241515] text-red-300"
+                : "border-luxury-gold/40 bg-luxury-card text-luxury-cream"
+            }`}
           >
-            {toast.type === "error" ? <AlertCircle size={18} /> : <Check size={18} className="text-luxury-gold" />}
+            {toast.type === "error"
+              ? <AlertCircle size={17} />
+              : <Check size={17} className="text-luxury-gold" />}
             {toast.message}
           </motion.div>
         )}

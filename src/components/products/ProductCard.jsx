@@ -1,8 +1,10 @@
 
-import { Link, useNavigate } from "react-router-dom";
-import { Heart, ArrowUpRight, ShoppingBag, Sparkles } from "lucide-react";
+import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { Heart, ArrowUpRight, ShoppingBag, Sparkles, Star } from "lucide-react";
 import { useCart } from "../../context/CartContext";
 import { useWishlist } from "../../context/WishlistContext";
+import { getProductReviewSummary } from "../../services/reviewService";
 
 const money = (amount) =>
   new Intl.NumberFormat("en-NG", {
@@ -23,11 +25,27 @@ export default function ProductCard({ product, event }) {
   const { addToCart } = useCart();
   const { isInWishlist, toggleWishlist, busyProducts } = useWishlist();
 
+  const [reviewSummary, setReviewSummary] = useState(null);
+
   const liked = isInWishlist(product.id);
   const wishlistBusy = busyProducts.includes(product.id);
   const discount = getDiscount(product.price, product.compareAtPrice);
   const outOfStock = Number(product.stock) < 1;
   const hasEvent = Boolean(event?.id && event?.name);
+
+  useEffect(() => {
+    let mounted = true;
+
+    getProductReviewSummary(product.id)
+      .then((summary) => {
+        if (mounted) setReviewSummary(summary);
+      })
+      .catch((error) => console.error("Product rating error:", error));
+
+    return () => {
+      mounted = false;
+    };
+  }, [product.id]);
 
   const openProduct = () => navigate(`/product/${product.slug}`);
 
@@ -70,14 +88,17 @@ export default function ProductCard({ product, event }) {
         </div>
 
         {hasEvent && (
-          <div className="absolute left-3 top-3 z-10 flex max-w-[calc(100%-4rem)] items-center gap-2 border border-luxury-gold bg-luxury-bg/95 px-3 py-2 text-[9px] font-bold uppercase tracking-[1.5px] text-luxury-gold shadow-lg">
-            <Sparkles size={13} className="shrink-0" />
-            <span className="truncate">{event.name}</span>
+          <div className="absolute left-0 right-12 top-0 z-10 flex min-h-11 items-center gap-2 bg-luxury-gold px-3 py-2 text-luxury-bg shadow-lg sm:min-h-12 sm:px-4">
+            <Sparkles size={17} strokeWidth={2.5} className="shrink-0" />
+            <div className="min-w-0">
+              <p className="text-[8px] font-extrabold uppercase tracking-[2px] opacity-75">Special Event</p>
+              <p className="truncate text-[11px] font-extrabold uppercase tracking-[1px] sm:text-xs">{event.name}</p>
+            </div>
           </div>
         )}
 
         {discount > 0 && (
-          <span className={`absolute ${hasEvent ? "left-3 top-12" : "left-3 top-3"} z-10 border border-luxury-gold bg-luxury-gold px-3 py-2 text-[9px] font-bold tracking-[1.5px] text-luxury-bg`}>
+          <span className={`absolute ${hasEvent ? "left-3 top-14" : "left-3 top-3"} z-10 border border-luxury-gold bg-luxury-bg px-3 py-2 text-[9px] font-bold tracking-[1.5px] text-luxury-gold`}>
             SAVE {discount}%
           </span>
         )}
@@ -93,7 +114,7 @@ export default function ProductCard({ product, event }) {
           onClick={handleWishlist}
           disabled={wishlistBusy}
           aria-label={liked ? "Remove from wishlist" : "Add to wishlist"}
-          className="absolute right-3 top-3 z-10 flex h-9 w-9 items-center justify-center border border-luxury-border bg-luxury-bg/90 text-luxury-cream transition hover:border-luxury-gold hover:text-luxury-gold disabled:opacity-50"
+          className="absolute right-3 top-3 z-20 flex h-9 w-9 items-center justify-center border border-luxury-border bg-luxury-bg/95 text-luxury-cream transition hover:border-luxury-gold hover:text-luxury-gold disabled:opacity-50"
         >
           <Heart size={17} strokeWidth={1.6} className={liked ? "fill-luxury-gold text-luxury-gold" : ""} />
         </button>
@@ -104,25 +125,23 @@ export default function ProductCard({ product, event }) {
       </div>
 
       <div className="border-b border-luxury-border pb-4 pt-4">
-        <p className="text-[9px] font-medium uppercase tracking-[2px] text-luxury-gold">
-          {product.category}
-        </p>
+        <p className="text-[9px] font-medium uppercase tracking-[2px] text-luxury-gold">{product.category}</p>
 
         <h3 className="mt-2 block font-display text-base leading-snug text-luxury-cream transition group-hover:text-luxury-gold sm:text-lg">
           {product.name}
         </h3>
 
-        {hasEvent && (
-          <p className="mt-2 flex items-center gap-2 text-[9px] font-semibold uppercase tracking-[1.5px] text-luxury-gold">
-            <Sparkles size={12} />
-            {event.name}
-          </p>
+        {reviewSummary?.count > 0 && (
+          <div className="mt-2 flex items-center gap-1.5">
+            <Star size={13} className="fill-luxury-gold text-luxury-gold" />
+            <span className="text-xs font-semibold text-luxury-gold">{reviewSummary.average.toFixed(1)}</span>
+            <span className="text-[10px] text-luxury-muted">({reviewSummary.count} {reviewSummary.count === 1 ? "review" : "reviews"})</span>
+          </div>
         )}
 
         <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="text-sm font-semibold text-luxury-gold sm:text-base">
-            {money(product.price)}
-          </span>
+          <span className="text-sm font-semibold text-luxury-gold sm:text-base">{money(product.price)}</span>
+
           {discount > 0 && (
             <>
               <span className="text-xs text-luxury-muted line-through">{money(product.compareAtPrice)}</span>

@@ -27,28 +27,76 @@ export async function getEvents() {
 }
 
 export async function uploadEventImage(file) {
-  const extension = file.name.split(".").pop()?.toLowerCase() || "jpg";
-  const path = `events/${crypto.randomUUID()}.${extension}`;
+  if (!file) {
+    throw new Error("Please select an event image.");
+  }
 
-  const { error } = await supabase.storage
-    .from(BUCKET)
-    .upload(path, file, {
-      cacheControl: "3600",
-      upsert: false,
-      contentType: file.type,
-    });
+  if (!file.type.startsWith("image/")) {
+    throw new Error("The selected file is not a valid image.");
+  }
 
-  if (error) throw error;
+  const { data: { user }, error: authError } =
+    await supabase.auth.getUser();
+
+  if (authError) throw authError;
+
+  if (!user) {
+    throw new Error("You must be logged in to upload an event image.");
+  }
+
+  const extension =
+    file.name.split(".").pop()?.toLowerCase() || "jpg";
+
+  const safeExtension = extension.replace(/[^a-z0-9]/g, "") || "jpg";
+  const fileName = `${crypto.randomUUID()}.${safeExtension}`;
+  const path = `events/${fileName}`;
+
+  let uploadData;
+
+  try {
+    const result = await supabase.storage
+      .from(BUCKET)
+      .upload(path, file, {
+        cacheControl: "3600",
+        upsert: false,
+        contentType: file.type || "image/jpeg",
+      });
+
+    uploadData = result.data;
+
+    if (result.error) {
+      console.error("Event image upload error:", result.error);
+      throw result.error;
+    }
+  } catch (error) {
+    console.error("Supabase Storage request failed:", error);
+
+    if (error.name === "StorageUnknownError") {
+      throw new Error(
+        "Could not connect to Supabase Storage. Check your internet connection, storage bucket and upload policies."
+      );
+    }
+
+    throw error;
+  }
 
   const { data } = supabase.storage
     .from(BUCKET)
-    .getPublicUrl(path);
+    .getPublicUrl(uploadData.path);
+
+  if (!data?.publicUrl) {
+    throw new Error("Could not generate the event image URL.");
+  }
 
   return data.publicUrl;
 }
 
 export async function createEvent(event) {
-  const slug = `${event.name.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}-${crypto.randomUUID().slice(0, 8)}`;
+  const slug = `${event.name
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "")}-${crypto.randomUUID().slice(0, 8)}`;
 
   const { data, error } = await supabase
     .from("events")

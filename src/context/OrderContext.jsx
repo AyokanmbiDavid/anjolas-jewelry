@@ -1,169 +1,243 @@
 
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { CheckCircle, AlertCircle, X } from "lucide-react";
 import { useAuth } from "./AuthContext";
 import {
   getOrders,
+  getCustomerOrders,
+  getCustomerOrder,
   createOrderFromCart,
-  updateOrderStatus as saveOrderStatus,
-  deleteOrder as removeOrder,
+  updateOrderStatus,
+  deleteOrder as deleteOrderService,
 } from "../services/orderService";
 
 const OrderContext = createContext(null);
 
-const validStatuses = [
-  "pending",
-  "confirmed",
-  "processing",
-  "shipped",
-  "delivered",
-  "cancelled",
-];
-
 export function OrderProvider({ children }) {
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
+
   const [orders, setOrders] = useState([]);
-  const [ordersLoading, setOrdersLoading] = useState(true);
+  const [customerOrders, setCustomerOrders] = useState([]);
+  const [loading, setLoading] = useState(false);
   const [toast, setToast] = useState(null);
 
-  const notify = useCallback((type, message) => {
-    setToast({ type, message });
+  const role =
+    profile?.role ||
+    user?.profile?.role ||
+    user?.role ||
+    user?.user_metadata?.role ||
+    "user";
+
+  const userId = user?.id;
+
+  const showToast = useCallback((message, type = "success") => {
+    setToast({ message, type });
+    window.clearTimeout(showToast.timeout);
+    showToast.timeout = window.setTimeout(() => setToast(null), 3500);
   }, []);
 
-  useEffect(() => {
-    if (!toast) return;
-    const timer = setTimeout(() => setToast(null), 3500);
-    return () => clearTimeout(timer);
-  }, [toast]);
-
   const refreshOrders = useCallback(async () => {
-    if (!user?.id) {
+    if (!userId || role !== "admin") {
       setOrders([]);
-      setOrdersLoading(false);
       return [];
     }
 
-    setOrdersLoading(true);
+    setLoading(true);
+
     try {
       const result = await getOrders();
       setOrders(result);
       return result;
     } catch (error) {
-      console.error("Could not load orders:", error);
-      notify("error", error.message || "Could not load orders.");
+      console.error("Admin orders loading error:", error);
+      showToast(error.message || "Could not load orders.", "error");
       return [];
     } finally {
-      setOrdersLoading(false);
+      setLoading(false);
     }
-  }, [user?.id, notify]);
+  }, [userId, role, showToast]);
+
+  const refreshCustomerOrders = useCallback(async () => {
+    if (!userId) {
+      setCustomerOrders([]);
+      return [];
+    }
+
+    setLoading(true);
+
+    try {
+      const result = await getCustomerOrders(userId);
+      setCustomerOrders(result);
+      return result;
+    } catch (error) {
+      console.error("Customer orders loading error:", error);
+      showToast(error.message || "Could not load your orders.", "error");
+      return [];
+    } finally {
+      setLoading(false);
+    }
+  }, [userId, showToast]);
+
+  const refresh = useCallback(() => {
+    return role === "admin" ? refreshOrders() : refreshCustomerOrders();
+  }, [role, refreshOrders, refreshCustomerOrders]);
 
   useEffect(() => {
-    refreshOrders();
-  }, [refreshOrders]);
+    refresh();
+  }, [refresh]);
 
-  const addOrder = async (details) => {
+  const addOrder = useCallback(async (details) => {
     try {
-      const order = await createOrderFromCart(details);
-      await refreshOrders();
-      notify("success", "Your order has been created successfully.");
-      return order;
-    } catch (error) {
-      console.error("Could not create order:", error);
-      notify("error", error.message || "Could not create your order.");
-      throw error;
-    }
-  };
+      const newOrder = await createOrderFromCart(details);
 
-  const updateOrder = async (reference, updates) => {
-    if (!reference || !updates || typeof updates !== "object") {
-      notify("error", "Could not update this order.");
-      return false;
-    }
-
-    try {
-      if (updates.status) {
-        await saveOrderStatus(reference, updates.status);
+      if (role === "admin") {
+        setOrders((previous) => [newOrder, ...previous]);
       } else {
-        throw new Error("There are no supported order changes.");
+        setCustomerOrders((previous) => [newOrder, ...previous]);
       }
 
-      await refreshOrders();
-      notify("success", "Order updated successfully.");
-      return true;
+      showToast("Your order has been placed successfully.");
+      return newOrder;
     } catch (error) {
-      console.error("Could not update order:", error);
-      notify("error", error.message || "Could not update this order.");
-      return false;
+      showToast(error.message || "Could not place your order.", "error");
+      throw error;
     }
-  };
+  }, [role, showToast]);
 
-  const handleUpdateOrderStatus = (reference, status) => {
-    const normalizedStatus = String(status || "").toLowerCase().trim();
-
-    if (!validStatuses.includes(normalizedStatus)) {
-      notify("error", `Invalid order status: ${status}`);
-      return Promise.resolve(false);
-    }
-
-    return updateOrder(reference, { status: normalizedStatus });
-  };
-
-  const deleteOrder = async (reference) => {
+  const handleUpdateOrderStatus = useCallback(async (reference, status) => {
     try {
-      await removeOrder(reference);
-      await refreshOrders();
-      notify("success", "Order deleted successfully.");
+      await updateOrderStatus(reference, status);
+
+      setOrders((previous) =>
+        previous.map((order) =>
+          order.reference === reference ? { ...order, status } : order
+        )
+      );
+
+      setCustomerOrders((previous) =>
+        previous.map((order) =>
+          order.reference === reference ? { ...order, status } : order
+        )
+      );
+
+      showToast("Order status updated.");
       return true;
     } catch (error) {
-      console.error("Could not delete order:", error);
-      notify("error", error.message || "Could not delete this order.");
+      showToast(error.message || "Could not update order status.", "error");
       return false;
     }
-  };
+  }, [showToast]);
 
-  const getOrder = (reference) =>
-    orders.find((order) => order.reference === reference);
+  const handleDeleteOrder = useCallback(async (reference) => {
+    try {
+      await deleteOrderService(reference);
 
-  const value = {
+      setOrders((previous) =>
+        previous.filter((order) => order.reference !== reference)
+      );
+
+      setCustomerOrders((previous) =>
+        previous.filter((order) => order.reference !== reference)
+      );
+
+      showToast("Order deleted.");
+      return true;
+    } catch (error) {
+      showToast(error.message || "Could not delete order.", "error");
+      return false;
+    }
+  }, [showToast]);
+
+  const getOrder = useCallback((reference) => {
+    return orders.find((order) => order.reference === reference) ||
+      customerOrders.find((order) => order.reference === reference) ||
+      null;
+  }, [orders, customerOrders]);
+
+  const getMyOrder = useCallback(async (reference) => {
+    if (!userId) return null;
+
+    try {
+      const existing = customerOrders.find(
+        (order) => order.reference === reference
+      );
+
+      if (existing) return existing;
+
+      return await getCustomerOrder(reference, userId);
+    } catch (error) {
+      console.error("Single customer order loading error:", error);
+      showToast(error.message || "Could not load this order.", "error");
+      return null;
+    }
+  }, [userId, customerOrders, showToast]);
+
+  const value = useMemo(() => ({
     orders,
-    ordersLoading,
-    refreshOrders,
+    customerOrders,
+    loading,
+    ordersLoading: loading,
     addOrder,
-    createOrderFromCart: addOrder,
-    updateOrder,
+    updateOrder: handleUpdateOrderStatus,
     updateOrderStatus: handleUpdateOrderStatus,
-    deleteOrder,
+    handleUpdateOrderStatus,
+    deleteOrder: handleDeleteOrder,
     getOrder,
-  };
+    getMyOrder,
+    refreshOrders,
+    refreshCustomerOrders,
+    refresh,
+    showToast,
+  }), [
+    orders,
+    customerOrders,
+    loading,
+    addOrder,
+    handleUpdateOrderStatus,
+    handleDeleteOrder,
+    getOrder,
+    getMyOrder,
+    refreshOrders,
+    refreshCustomerOrders,
+    refresh,
+    showToast,
+  ]);
 
   return (
     <OrderContext.Provider value={value}>
       {children}
+
       <AnimatePresence>
         {toast && (
           <motion.div
-            initial={{ opacity: 0, y: -20, x: 20 }}
-            animate={{ opacity: 1, y: 0, x: 0 }}
-            exit={{ opacity: 0, y: -20, x: 20 }}
-            transition={{ duration: 0.25 }}
-            className={`fixed right-4 top-4 z-[200] flex max-w-[calc(100vw-2rem)] items-center gap-3 border bg-luxury-card px-4 py-4 shadow-xl sm:right-6 sm:top-6 ${
-              toast.type === "success"
-                ? "border-luxury-gold/50"
-                : "border-red-400/50"
-            }`}
+            initial={{ opacity: 0, y: -20 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -20 }}
+            className="fixed right-4 top-4 z-[100] flex max-w-sm items-center gap-3 border border-luxury-border bg-luxury-card px-5 py-4 shadow-2xl"
           >
-            {toast.type === "success" ? (
-              <CheckCircle size={19} className="shrink-0 text-luxury-gold" />
+            {toast.type === "error" ? (
+              <AlertCircle className="shrink-0 text-red-400" size={20} />
             ) : (
-              <AlertCircle size={19} className="shrink-0 text-red-400" />
+              <CheckCircle className="shrink-0 text-luxury-gold" size={20} />
             )}
-            <p className="text-xs text-luxury-cream">{toast.message}</p>
+
+            <p className="flex-1 text-sm text-luxury-cream">
+              {toast.message}
+            </p>
+
             <button
               type="button"
               onClick={() => setToast(null)}
-              aria-label="Dismiss notification"
-              className="ml-2 text-luxury-muted hover:text-luxury-cream"
+              className="text-luxury-muted transition hover:text-luxury-cream"
+              aria-label="Close notification"
             >
               <X size={16} />
             </button>
@@ -176,6 +250,10 @@ export function OrderProvider({ children }) {
 
 export function useOrders() {
   const context = useContext(OrderContext);
-  if (!context) throw new Error("useOrders must be used inside OrderProvider");
+
+  if (!context) {
+    throw new Error("useOrders must be used inside OrderProvider.");
+  }
+
   return context;
 }

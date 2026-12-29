@@ -5,7 +5,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import {
   LayoutDashboard, ShoppingBag, Package, Layers, Users,
   Settings, Store, X, LogOut, CheckCircle, AlertCircle,
-  CalendarDays,
+  CalendarDays, Star,
 } from "lucide-react";
 import { useOrders } from "../../context/OrderContext";
 import { useAuth } from "../../context/AuthContext";
@@ -14,6 +14,7 @@ const links = [
   { name: "Dashboard", path: "/admin", icon: LayoutDashboard },
   { name: "Orders", path: "/admin/orders", icon: ShoppingBag, showBadge: true },
   { name: "Products", path: "/admin/products", icon: Package },
+  { name: "Reviews", path: "/admin/reviews", icon: Star },
   { name: "Events", path: "/admin/events", icon: CalendarDays },
   { name: "Collections", path: "/admin/collections", icon: Layers },
   { name: "Customers", path: "/admin/customers", icon: Users },
@@ -24,11 +25,14 @@ export default function AdminSidebar({ open, onClose }) {
   const { orders = [] } = useOrders();
   const { signOut } = useAuth();
   const navigate = useNavigate();
+
   const [toast, setToast] = useState(null);
   const [loggingOut, setLoggingOut] = useState(false);
 
-  const activeOrders = orders.filter(
-    (order) => String(order.status || "").toLowerCase() !== "delivered"
+  const activeStatuses = ["pending", "confirmed", "processing"];
+
+  const activeOrders = orders.filter((order) =>
+    activeStatuses.includes(String(order.status || "").toLowerCase())
   );
 
   const handleLogout = async () => {
@@ -67,8 +71,14 @@ export default function AdminSidebar({ open, onClose }) {
             ) : (
               <AlertCircle size={19} className="text-red-400" />
             )}
+
             <p className="flex-1 text-xs text-luxury-cream">{toast.message}</p>
-            <button onClick={() => setToast(null)} aria-label="Close notification">
+
+            <button
+              type="button"
+              onClick={() => setToast(null)}
+              aria-label="Close notification"
+            >
               <X size={16} className="text-luxury-muted" />
             </button>
           </motion.div>
@@ -84,12 +94,19 @@ export default function AdminSidebar({ open, onClose }) {
         />
       )}
 
-      <aside className={`fixed inset-y-0 left-0 z-50 flex w-[270px] flex-col border-r border-luxury-gold/20 bg-luxury-bg transition-transform duration-300 lg:translate-x-0 ${open ? "translate-x-0" : "-translate-x-full"}`}>
+      <aside
+        className={`fixed inset-y-0 left-0 z-50 flex w-[270px] flex-col border-r border-luxury-gold/20 bg-luxury-bg transition-transform duration-300 lg:translate-x-0 ${
+          open ? "translate-x-0" : "-translate-x-full"
+        }`}
+      >
         <div className="flex h-20 items-center justify-between border-b border-luxury-gold/20 px-6">
           <div>
             <p className="font-serif text-xl text-luxury-gold">ANJOLA'S</p>
-            <p className="text-[10px] tracking-[3px] text-luxury-muted">JEWELRY ADMIN</p>
+            <p className="text-[10px] tracking-[3px] text-luxury-muted">
+              JEWELRY ADMIN
+            </p>
           </div>
+
           <button
             type="button"
             onClick={onClose}
@@ -104,6 +121,7 @@ export default function AdminSidebar({ open, onClose }) {
           <p className="mb-4 px-3 text-[10px] uppercase tracking-[2px] text-luxury-muted">
             Main Menu
           </p>
+
           {links.map(({ name, path, icon: Icon, showBadge }) => (
             <NavLink
               key={path}
@@ -119,8 +137,10 @@ export default function AdminSidebar({ open, onClose }) {
               }
             >
               <span className="flex items-center gap-3">
-                <Icon size={18} />{name}
+                <Icon size={18} />
+                {name}
               </span>
+
               {showBadge && activeOrders.length > 0 && (
                 <span className="flex h-5 min-w-5 items-center justify-center border border-luxury-gold/40 bg-luxury-gold px-1 text-[10px] font-bold text-luxury-bg">
                   {activeOrders.length > 99 ? "99+" : activeOrders.length}
@@ -136,8 +156,10 @@ export default function AdminSidebar({ open, onClose }) {
             onClick={onClose}
             className="flex items-center gap-3 px-4 py-3 text-sm text-luxury-muted hover:text-luxury-gold"
           >
-            <Store size={18} />View Store
+            <Store size={18} />
+            View Store
           </NavLink>
+
           <button
             type="button"
             onClick={handleLogout}

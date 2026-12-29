@@ -31,6 +31,7 @@ const MyOrders = lazy(() => import("./pages/store/MyOrders"));
 const Events = lazy(() => import("./pages/store/Events"));
 const Login = lazy(() => import("./pages/store/Login"));
 const Signup = lazy(() => import("./pages/store/Signup"));
+const MyReviews = lazy(() => import("./pages/store/MyReviews"));
 
 // Admin pages
 const AdminDashboard = lazy(() => import("./pages/admin/AdminDashboard"));
@@ -40,6 +41,7 @@ const AdminCollections = lazy(() => import("./pages/admin/AdminCollections"));
 const AdminCustomers = lazy(() => import("./pages/admin/AdminCustomers"));
 const AdminSettings = lazy(() => import("./pages/admin/AdminSettings"));
 const AdminEvents = lazy(() => import("./pages/admin/AdminEvents"));
+const AdminReviews = lazy(() => import("./pages/admin/AdminReviews"));
 
 // Premium page loading fallback
 function PageLoader() {
@@ -151,6 +153,17 @@ export default function App() {
                       />
 
                       <Route
+                        path="/admin/reviews"
+                        element={
+                          <AdminRoute>
+                            <AdminLayout>
+                              <AdminReviews />
+                            </AdminLayout>
+                          </AdminRoute>
+                        }
+                      />
+
+                      <Route
                         path="/admin/collections"
                         element={
                           <AdminRoute>
@@ -192,6 +205,15 @@ export default function App() {
                       <Route
                         path="/shop"
                         element={<StoreLayout><Shop /></StoreLayout>}
+                      />
+
+                      <Route
+                        path="/my-reviews"
+                        element={
+                          <ProtectedRoute>
+                            <StoreLayout><MyReviews /></StoreLayout>
+                          </ProtectedRoute>
+                        }
                       />
 
                       <Route

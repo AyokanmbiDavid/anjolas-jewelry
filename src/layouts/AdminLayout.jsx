@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
-  Menu, ShoppingBag, LogOut, X, AlertCircle, CheckCircle,
+  Menu, ShoppingBag, LogOut, X, AlertCircle, CheckCircle, Star,
 } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 import AdminSidebar from "../components/admin/AdminSidebar";
@@ -18,8 +18,10 @@ export default function AdminLayout({ children }) {
   const { signOut } = useAuth();
   const navigate = useNavigate();
 
-  const activeOrders = orders.filter(
-    (order) => String(order.status || "").toLowerCase() !== "delivered"
+  const activeStatuses = ["pending", "confirmed", "processing"];
+
+  const activeOrders = orders.filter((order) =>
+    activeStatuses.includes(String(order.status || "").toLowerCase())
   );
 
   useEffect(() => {
@@ -51,7 +53,10 @@ export default function AdminLayout({ children }) {
 
   return (
     <div className="min-h-screen bg-luxury-bg text-luxury-cream">
-      <AdminSidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
+      <AdminSidebar
+        open={sidebarOpen}
+        onClose={() => setSidebarOpen(false)}
+      />
 
       <AnimatePresence>
         {toast && (
@@ -70,8 +75,14 @@ export default function AdminLayout({ children }) {
             ) : (
               <AlertCircle size={19} className="shrink-0 text-red-400" />
             )}
+
             <p className="flex-1 text-sm">{toast.message}</p>
-            <button type="button" onClick={() => setToast(null)} aria-label="Close notification">
+
+            <button
+              type="button"
+              onClick={() => setToast(null)}
+              aria-label="Close notification"
+            >
               <X size={16} className="text-luxury-muted" />
             </button>
           </motion.div>
@@ -89,19 +100,33 @@ export default function AdminLayout({ children }) {
             >
               <Menu size={24} />
             </button>
+
             <div>
               <p className="text-sm font-semibold">Admin Panel</p>
-              <p className="text-[10px] text-luxury-muted">Manage your jewelry store</p>
+              <p className="text-[10px] text-luxury-muted">
+                Manage your jewelry store
+              </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3">
+            <Link
+              to="/admin/reviews"
+              aria-label="Manage product reviews"
+              title="Manage Reviews"
+              className="border border-luxury-gold/20 p-2 text-luxury-gold transition hover:bg-luxury-gold/10"
+            >
+              <Star size={19} />
+            </Link>
+
             <Link
               to="/admin/orders"
-              aria-label={`${activeOrders.length} undelivered orders`}
+              aria-label={`${activeOrders.length} active orders`}
+              title="Active Orders"
               className="relative border border-luxury-gold/20 p-2 text-luxury-gold transition hover:bg-luxury-gold/10"
             >
               <ShoppingBag size={19} />
+
               {activeOrders.length > 0 && (
                 <span className="absolute -right-2 -top-2 flex h-[18px] min-w-[18px] items-center justify-center border border-luxury-bg bg-luxury-gold px-1 text-[9px] font-bold text-luxury-bg">
                   {activeOrders.length > 99 ? "99+" : activeOrders.length}
